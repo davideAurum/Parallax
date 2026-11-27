@@ -1,7 +1,8 @@
 #requires -Version 5.1
 # Pairs this PC with a TV using the code from the TV's YouTube app
 # (Settings > Link with TV code). Contacts youtube.com only; changes nothing
-# the TV is playing. -Show prints the stored pairing; -Forget deletes it.
+# the TV is playing. -Show prints the stored pairings; -Forget deletes them,
+# the cast-session pairing (Pair-Cast.ps1) included.
 [CmdletBinding(DefaultParameterSetName = 'Pair')]
 param(
     [Parameter(ParameterSetName = 'Pair')][string]$Code,
@@ -12,13 +13,21 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'LoungeTrial.psm1') -Force
 
 if ($Forget) {
-    if (Remove-TvPairing) { Write-Host 'Pairing deleted from this PC. To remove it on the TV too, use Unlink all devices there.' }
-    else { Write-Host 'No pairing was stored.' }
+    $codeGone = Remove-TvPairing
+    $castGone = Remove-TvPairing -Cast
+    if ($codeGone) { Write-Host 'TV-code pairing deleted from this PC. To remove it on the TV too, use Unlink all devices there.' }
+    if ($castGone) { Write-Host 'Cast-session pairing deleted from this PC.' }
+    if (-not $codeGone -and -not $castGone) { Write-Host 'No pairing was stored.' }
     return
 }
 if ($Show) {
-    $pairing = Read-TvPairing
-    Write-Host ("Paired TV: '{0}', paired {1}" -f $pairing.Name, $pairing.PairedAt)
+    foreach ($cast in $false, $true) {
+        $kind = if ($cast) { 'Cast session' } else { 'TV code' }
+        try {
+            $pairing = Read-TvPairing -Cast:$cast
+            Write-Host ("{0}: '{1}', paired {2}" -f $kind, $pairing.Name, $pairing.PairedAt)
+        } catch { Write-Host ('{0}: {1}' -f $kind, $_.Exception.Message) }
+    }
     return
 }
 if (-not $Code) { $Code = Read-Host 'TV code (YouTube on the TV: Settings > Link with TV code)' }

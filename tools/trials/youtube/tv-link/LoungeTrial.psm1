@@ -9,7 +9,7 @@ $script:ApiBase = 'https://www.youtube.com/api/lounge'
 $script:RemoteName = 'Parallax trial'
 $script:Secrets = New-Object 'System.Collections.Generic.List[string]'
 # Property names whose values never reach the console or a log.
-$script:SensitiveName = '(?i)token|secret|credential|cookie|auth|gsession|^sid$|^sessionid$|^transportid$|screen_?ids?$|loungeid|^id$|device_?id|pairing_?code|obfuscated|gaia|account|e-?mail|avatar|^user$|username|^owner|^ctt$|^cpn$|^params$'
+$script:SensitiveName = '(?i)token|secret|credential|cookie|auth|gsession|^sid$|^sessionid$|^transportid$|screen_?ids?$|loungeid|^id$|device_?id|pairing_?code|obfuscated|gaia|account|e-?mail|avatar|^user$|username|^owner|^ctt$|^cpn$|^params$|player_?params'
 
 # ---------------------------------------------------------------- storage
 
@@ -51,6 +51,12 @@ function ConvertFrom-Protected([string]$Sealed) {
     return [Text.Encoding]::UTF8.GetString($bytes)
 }
 
+function Get-PairingPath([string]$Root, [bool]$Cast) {
+    # Two stores: the TV-code pairing and the cast-session pairing.
+    $name = if ($Cast) { 'cast-pairing.json' } else { 'pairing.json' }
+    return (Join-Path $Root $name)
+}
+
 function Save-TvPairing {
     param([Parameter(Mandatory)]$Pairing, [string]$Root = (Get-TrialRoot))
     $null = New-Item -ItemType Directory -Force -Path $Root
@@ -61,13 +67,16 @@ function Save-TvPairing {
         screenId    = ConvertTo-Protected $Pairing.ScreenId
         loungeToken = ConvertTo-Protected $Pairing.LoungeToken
     }
-    [IO.File]::WriteAllText((Join-Path $Root 'pairing.json'), (ConvertTo-Json -InputObject $record))
+    [IO.File]::WriteAllText((Get-PairingPath $Root ([bool]$Pairing.Cast)), (ConvertTo-Json -InputObject $record))
 }
 
 function Read-TvPairing {
-    param([string]$Root = (Get-TrialRoot))
-    $path = Join-Path $Root 'pairing.json'
-    if (-not (Test-Path -LiteralPath $path)) { throw 'No TV is paired. Run Pair-Tv.ps1 first.' }
+    param([string]$Root = (Get-TrialRoot), [switch]$Cast)
+    $path = Get-PairingPath $Root ([bool]$Cast)
+    if (-not (Test-Path -LiteralPath $path)) {
+        if ($Cast) { throw 'No cast session is paired. Run Pair-Cast.ps1 first.' }
+        throw 'No TV is paired. Run Pair-Tv.ps1 first.'
+    }
     $record = ConvertFrom-Json ([IO.File]::ReadAllText($path))
     $pairing = [pscustomobject]@{
         Name        = $record.name
@@ -75,6 +84,7 @@ function Read-TvPairing {
         DeviceId    = $record.deviceId
         ScreenId    = ConvertFrom-Protected $record.screenId
         LoungeToken = ConvertFrom-Protected $record.loungeToken
+        Cast        = [bool]$Cast
     }
     Register-TrialSecret $pairing.ScreenId
     Register-TrialSecret $pairing.LoungeToken
@@ -82,8 +92,8 @@ function Read-TvPairing {
 }
 
 function Remove-TvPairing {
-    param([string]$Root = (Get-TrialRoot))
-    $path = Join-Path $Root 'pairing.json'
+    param([string]$Root = (Get-TrialRoot), [switch]$Cast)
+    $path = Get-PairingPath $Root ([bool]$Cast)
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path; return $true }
     return $false
 }
@@ -389,18 +399,37 @@ function Request-TvPairing {
         ScreenId    = [string]$screen.screenId
         LoungeToken = [string]$screen.loungeToken
         Fields      = @($screen.PSObject.Properties.Name)
+        Cast        = $false
+    }
+}
+
+function Get-LoungeToken {
+    param([Parameter(Mandatory)][string]$ScreenId)
+    Register-TrialSecret $ScreenId
+    $request = [pscustomobject]@{ Method = 'POST'; Url = "$script:ApiBase/pairing/get_lounge_token_batch"; Body = (ConvertTo-FormText @{ screen_ids = $ScreenId }) }
+    $result = Invoke-LoungeHttp $request
+    if ($result.Status -ne 200) { throw "The token request failed (HTTP $($result.Status)). Pair again. $($result.Error)" }
+    $screen = @((ConvertFrom-Json $result.Text).screens)[0]
+    if (-not $screen.loungeToken) { throw 'The token request returned no token. Pair again.' }
+    Register-TrialSecret ([string]$screen.loungeToken)
+    return [string]$screen.loungeToken
+}
+
+function New-CastPairing {
+    param([Parameter(Mandatory)][string]$ScreenId, [Parameter(Mandatory)][string]$LoungeToken, [Parameter(Mandatory)][string]$Name)
+    return [pscustomobject]@{
+        Name        = $Name
+        PairedAt    = (Get-Date -Format 'o')
+        DeviceId    = [guid]::NewGuid().ToString()
+        ScreenId    = $ScreenId
+        LoungeToken = $LoungeToken
+        Cast        = $true
     }
 }
 
 function Update-TvToken {
     param([Parameter(Mandatory)]$Pairing, [string]$Root = (Get-TrialRoot))
-    $request = [pscustomobject]@{ Method = 'POST'; Url = "$script:ApiBase/pairing/get_lounge_token_batch"; Body = (ConvertTo-FormText @{ screen_ids = $Pairing.ScreenId }) }
-    $result = Invoke-LoungeHttp $request
-    if ($result.Status -ne 200) { throw "Token refresh failed (HTTP $($result.Status)). Pair the TV again. $($result.Error)" }
-    $screen = @((ConvertFrom-Json $result.Text).screens)[0]
-    if (-not $screen.loungeToken) { throw 'Token refresh returned no token. Pair the TV again.' }
-    $Pairing.LoungeToken = [string]$screen.loungeToken
-    Register-TrialSecret $Pairing.LoungeToken
+    $Pairing.LoungeToken = Get-LoungeToken $Pairing.ScreenId
     Save-TvPairing $Pairing -Root $Root
 }
 
@@ -490,6 +519,30 @@ function Get-VideoTitle {
     try { return [string](ConvertFrom-Json $result.Text).title } catch { return $null }
 }
 
+function Get-UpNext {
+    # From one event's data: where the current video sits in the list of ids the
+    # screen sent, and the three after it. $null when it sent no list.
+    param([Parameter(Mandatory)][Collections.IDictionary]$Entry)
+    $text = $null
+    foreach ($key in 'mdxExpandedReceiverVideoIdList', 'videoIds') {
+        if ($Entry.Contains($key) -and $Entry[$key]) { $text = [string]$Entry[$key]; break }
+    }
+    if (-not $text) { return $null }
+    $ids = [string[]]@($text.Split(',') | Where-Object { $_ })
+    $current = [string]$Entry['videoId']
+    $index = -1
+    $reported = 0
+    if ($Entry.Contains('currentIndex') -and [int]::TryParse([string]$Entry['currentIndex'], [ref]$reported) -and
+        $reported -ge 0 -and $reported -lt $ids.Count -and (-not $current -or $ids[$reported] -ceq $current)) {
+        $index = $reported
+    } elseif ($current) {
+        $index = [Array]::IndexOf($ids, $current)
+    }
+    $next = @()
+    if ($index -ge 0 -and $index + 1 -lt $ids.Count) { $next = @($ids[($index + 1)..([Math]::Min($index + 3, $ids.Count - 1))]) }
+    return [pscustomobject]@{ Index = $index; Count = $ids.Count; Current = $current; Next = [string[]]$next }
+}
+
 function Get-PlaylistId {
     # Accepts a bare playlist id or any YouTube address with list=.
     param([Parameter(Mandatory)][string]$Text)
@@ -502,5 +555,5 @@ function Get-PlaylistId {
 Export-ModuleMember -Function Get-TrialRoot, Get-TrialLogPath, Register-TrialSecret, Hide-TrialSecret, Save-TvPairing, Read-TvPairing, Remove-TvPairing,
     Protect-TrialValue, Write-TrialLog, Get-LoungeEventRecord, Get-PlayerStateName, Format-LoungeEvent,
     New-LoungeParser, Add-LoungeText, New-LoungeSession, Update-LoungeSession, Get-LoungeBindRequest, Get-LoungeSubscribeRequest,
-    Get-LoungeCommandRequest, Get-LoungeTerminateRequest, Request-TvPairing, Connect-LoungeSession,
+    Get-LoungeCommandRequest, Get-LoungeTerminateRequest, Request-TvPairing, Get-LoungeToken, New-CastPairing, Get-UpNext, Connect-LoungeSession,
     Send-LoungeCommand, Disconnect-LoungeSession, Read-LoungeStream, Get-VideoTitle, Get-PlaylistId

@@ -4,7 +4,10 @@ Throwaway trial scripts: what does a TV paired with **Link with TV code**
 (YouTube's unofficial Lounge API) and a Google Cast speaker or display report,
 and what does it obey? Nothing here ships and no skin uses it.
 
-**Status: built, never run against a TV, a speaker or YouTube.** M1-M3 are open.
+**Status:** the TV-code pairing, the watcher and the speaker probe have had first
+live runs (goal log `youtube-playback`: a TV's own app reports through the pairing;
+a Chrome cast disconnects it but is readable over local Cast). The cast-session
+pairing (`Pair-Cast.ps1`, `-Cast`) has **not** run against a device or YouTube.
 
 ## Dependencies
 
@@ -18,6 +21,8 @@ Everything is under `%LOCALAPPDATA%\Parallax\Trials\YouTube\`, never in the repo
 
 - `pairing.json`: TV name, and the screen id and token encrypted for your
   Windows account.
+- `cast-pairing.json`: the same for a cast session, named by the device's
+  address.
 - `logs\*.jsonl`: one line per event. Tokens, session and device ids, account
   fields and tracking values are replaced with `[redacted]`. Video and playlist
   ids, device names and (with `-Titles`) video titles are kept, so the logs show
@@ -120,29 +125,73 @@ Look for the app's `displayName`/`statusText`, and under `Media status`
 The probe sends only Cast `CONNECT`, `GET_STATUS` and the heartbeat `PONG`. The
 connection is encrypted but the device's certificate is not checked.
 
-### 6. Afterwards
+### 6. A cast: read up next through the cast app
+
+Start a YouTube cast from Chrome to the TV or display, then (with its address
+from `Probe-Speaker.ps1 -Discover` or the Google Home app):
+
+```powershell
+.\Pair-Cast.ps1 -Address <ip>
+.\Watch-Tv.ps1 -Cast -Label cast-session -Titles
+```
+
+`Pair-Cast.ps1` connects to the YouTube app that is already running, sends
+`getMdxSessionStatus`, takes the `screenId` from the answer and asks
+`www.youtube.com` for a token for it. It never launches an app, plays, pauses or
+changes volume; if YouTube is not running it says so and stops. It prints no id
+or token, only whether this screen is the same one as the TV-code pairing.
+
+Watch for:
+
+- `(no TV screen is in this session)`: the screen id did not lead to the cast.
+- `up next: current index N (from 0) of M` and the next three ids with titles:
+  compare them with what the TV or Chrome shows as up next. It is printed when
+  the screen sends a list of ids (`mdxExpandedReceiverVideoIdList`) and the list,
+  or the place in it, changes. The TV's own app prints it too.
+- Whether the cast keeps playing normally when the watcher connects and stops.
+
+Then, each only when you are ready, with the watcher running (each **changes the
+cast**):
+
+```powershell
+.\Send-TvCommand.ps1 pause -Cast
+.\Send-TvCommand.ps1 play -Cast
+.\Send-TvCommand.ps1 next -Cast
+.\Send-TvCommand.ps1 start-playlist -Playlist "<playlist address or id>" -Cast
+```
+
+Also stop the cast, start another, and run `Watch-Tv.ps1 -Cast` without pairing
+again: this shows whether the screen id outlives a cast session. If no screen
+answers, run `Pair-Cast.ps1` again.
+
+### 7. Afterwards
 
 ```powershell
 .\Pair-Tv.ps1 -Forget
 ```
 
-deletes the stored token. On the TV, **Unlink all devices** removes the link
+deletes both stored pairings (`.\Pair-Cast.ps1 -Forget` deletes only the cast
+one). On the TV, **Unlink all devices** removes the link
 there (it unlinks every linked device). Delete the `logs` folder when the
 write-up is done.
 
 ## What is checked, and what is not
 
 `Test-Offline.ps1` covers, with made-up data: that the scripts parse, Lounge
-framing split at every position, redaction, the encrypted pairing file, request
-building, mDNS and Cast protobuf parsing, and, against stand-in servers on
-127.0.0.1, connect, streaming, command and disconnect, and the Cast TLS
-exchange.
+framing split at every position, redaction, both encrypted pairing files, finding
+up next in an id list, request building, mDNS and Cast protobuf parsing, and,
+against stand-in servers on 127.0.0.1, connect, streaming, command and
+disconnect, the Cast TLS exchange, and asking for the screen id (including that
+nothing further is sent when YouTube is not running).
 
 Unverified until run for real:
 
-- Every endpoint, parameter and event name. YouTube documents none of the
-  Lounge API and can change it at any time.
-- Pairing, token refresh and the disconnect request.
+- YouTube documents none of the Lounge API and can change it at any time. Any
+  endpoint, parameter or event not seen in a live run is a guess.
+- Token refresh and the disconnect request.
+- The whole cast-session pairing: whether the app answers `getMdxSessionStatus`,
+  whether its screen id gets a token, what that session reports and obeys, and
+  how long the id stays valid.
 - That a bad or cut-off stream recovers, and that Ctrl+C during a quiet wait
   disconnects cleanly.
 - Whether events carry a title (the sources read suggest they do not).
@@ -150,9 +199,9 @@ Unverified until run for real:
   Cast device. A speaker group or a YouTube app that offers no media namespace
   would report only the receiver status.
 
-Not built: speakers have no TV code. Community projects get a Lounge screen id
-from the Cast YouTube app over another Cast namespace; the probe does not ask for
-it, because it is a credential and goes beyond a status read.
+The screen id is a credential: it can be used to control that screen. Asking the
+cast app for it was approved for this trial (goal log `youtube-playback-11`).
+The speaker probe itself never asks for it.
 
 ## Sources
 
@@ -164,6 +213,7 @@ parameter, field and message names); no code was copied.
 | [pyytlounge](https://github.com/FabioGNR/pyytlounge) (`wrapper.py`, `events.py`, `models.py`) | GPL-3.0 | Pairing, bind, long poll, framing, commands, event fields, state numbers |
 | [casttube](https://github.com/ur1katz/casttube) | MIT | Token request, bind, `setPlaylist` fields |
 | [yt-cast-receiver](https://github.com/patrickkfkan/yt-cast-receiver) (`Message.ts`, `Playlist.ts`) | MIT per its README; GitHub detects no license file | What a screen sends and reads |
+| [pychromecast](https://github.com/home-assistant-libs/pychromecast) (`controllers/youtube.py`) | MIT | `getMdxSessionStatus`, `mdxSessionStatus`, where `screenId` sits |
 | [node-castv2](https://github.com/thibauts/node-castv2) README | MIT | Cast framing, `CastMessage` fields |
 | [Cast media messages](https://developers.google.com/cast/docs/media/messages) | Google developer documentation | `GET_STATUS`, media status |
 | RFC 6762 / 6763 | IETF | mDNS query and records |

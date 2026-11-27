@@ -7,16 +7,27 @@ param(
     [ValidatePattern('^[A-Za-z0-9-]+$')][string]$Label = 'watch',
     [ValidateRange(1, 240)][int]$Minutes = 30,
     # Also look up each video id's title on youtube.com (public oEmbed).
-    [switch]$Titles
+    [switch]$Titles,
+    # Use the cast-session pairing (Pair-Cast.ps1) instead of the TV code.
+    [switch]$Cast
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'LoungeTrial.psm1') -Force
 
-$pairing = Read-TvPairing
+$pairing = Read-TvPairing -Cast:$Cast
 $log = Get-TrialLogPath -Prefix "tv-$Label"
 $seen = [ordered]@{}
 $titleCache = @{}
-$flags = @{ Disconnected = $false }
+$flags = @{ Disconnected = $false; UpNext = '' }
+
+$titleOf = {
+    param($video)
+    if (-not $titleCache.ContainsKey($video)) {
+        $titleCache[$video] = Get-VideoTitle $video
+        Write-TrialLog -Path $log -Record ([ordered]@{ time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fff'); name = '(oembed)'; videoId = $video; title = $titleCache[$video] })
+    }
+    if ($titleCache[$video]) { $titleCache[$video] } else { '(title unavailable)' }
+}
 
 $onEvent = {
     param($item)
@@ -30,25 +41,40 @@ $onEvent = {
     }
     if ($item.Name -eq 'loungeScreenDisconnected') { $flags.Disconnected = $true }
     if ($item.Name -cnotin 'noop', 'c', 'S') { Write-Host (Format-LoungeEvent $record) }
-    if ($Titles) {
-        foreach ($entry in $record.data) {
-            if ($entry -is [Collections.IDictionary] -and $entry.Contains('videoId') -and $entry['videoId']) {
-                $video = [string]$entry['videoId']
-                if (-not $titleCache.ContainsKey($video)) {
-                    $titleCache[$video] = Get-VideoTitle $video
-                    $title = if ($titleCache[$video]) { $titleCache[$video] } else { '(title unavailable)' }
-                    Write-Host "          title of ${video}: $title"
-                    Write-TrialLog -Path $log -Record ([ordered]@{ time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fff'); name = '(oembed)'; videoId = $video; title = $titleCache[$video] })
-                }
-            }
+    foreach ($entry in $record.data) {
+        if ($entry -isnot [Collections.IDictionary]) { continue }
+        if ($item.Name -eq 'loungeStatus' -and $entry.Contains('devices') -and [string]$entry['devices'] -notmatch 'LOUNGE_SCREEN') {
+            Write-Host '          (no TV screen is in this session)'
         }
+        if ($Titles -and $entry.Contains('videoId') -and $entry['videoId']) {
+            $video = [string]$entry['videoId']
+            if (-not $titleCache.ContainsKey($video)) { Write-Host "          title of ${video}: $(& $titleOf $video)" }
+        }
+        $upNext = Get-UpNext $entry
+        if ($null -eq $upNext) { continue }
+        $key = '{0}|{1}|{2}|{3}' -f $upNext.Current, $upNext.Index, $upNext.Count, ($upNext.Next -join ',')
+        if ($key -ceq $flags.UpNext) { continue }
+        $flags.UpNext = $key
+        if ($upNext.Index -lt 0) {
+            Write-Host "          up next: the current video is not in the list of $($upNext.Count) ids"
+            continue
+        }
+        Write-Host "          up next: current index $($upNext.Index) (from 0) of $($upNext.Count)"
+        $place = $upNext.Index
+        foreach ($video in $upNext.Next) {
+            $place++
+            $title = if ($Titles) { & $titleOf $video } else { '' }
+            Write-Host "            $place  $video  $title"
+        }
+        if (-not $upNext.Next.Count) { Write-Host '            (nothing after it)' }
     }
 }
 
 $deadline = (Get-Date).AddMinutes($Minutes)
 $session = $null
 $failures = 0
-Write-Host ("Watching '{0}' for up to {1} minutes. Ctrl+C stops." -f $pairing.Name, $Minutes)
+$kind = if ($Cast) { 'cast-session' } else { 'TV-code' }
+Write-Host ("Watching '{0}' ({1} pairing) for up to {2} minutes. Ctrl+C stops." -f $pairing.Name, $kind, $Minutes)
 Write-Host "Log: $log"
 try {
     while ((Get-Date) -lt $deadline) {
@@ -73,6 +99,7 @@ try {
         if ($flags.Disconnected) {
             $flags.Disconnected = $false
             Write-Host '(the TV screen disconnected; reconnecting in 10 s)'
+            if ($Cast) { Write-Host '(if the cast ended or was restarted, run Pair-Cast.ps1 again)' }
             $session = $null
             Start-Sleep -Seconds 10
         } elseif ($result.Status -ne 200 -or $result.Error) {

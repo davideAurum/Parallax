@@ -8,7 +8,9 @@ param(
     # start-playlist only: a playlist id or an address containing list=.
     [string]$Playlist,
     # start-playlist only, optional: the video of that playlist to start at.
-    [ValidatePattern('^[A-Za-z0-9_-]{11}$')][string]$VideoId
+    [ValidatePattern('^[A-Za-z0-9_-]{11}$')][string]$VideoId,
+    # Use the cast-session pairing (Pair-Cast.ps1): this changes the cast.
+    [switch]$Cast
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'LoungeTrial.psm1') -Force
@@ -26,7 +28,7 @@ if ($Command -eq 'start-playlist') {
     throw '-Playlist and -VideoId belong to start-playlist.'
 }
 
-$pairing = Read-TvPairing
+$pairing = Read-TvPairing -Cast:$Cast
 $log = Get-TrialLogPath -Prefix "command-$Command"
 $connected = Connect-LoungeSession $pairing
 try {

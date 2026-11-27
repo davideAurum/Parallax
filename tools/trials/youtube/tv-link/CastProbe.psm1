@@ -1,6 +1,7 @@
 #requires -Version 5.1
 # Trial code (not shipped): find Google Cast devices by mDNS and read their
-# status over the Cast v2 channel. Sends CONNECT, GET_STATUS and PONG only.
+# status over the Cast v2 channel. Sends CONNECT, GET_STATUS and PONG, and,
+# for Get-CastScreenId only, getMdxSessionStatus to a running YouTube app.
 # Importing this module does not touch the network.
 $ErrorActionPreference = 'Stop'
 
@@ -8,6 +9,8 @@ $script:NsConnection = 'urn:x-cast:com.google.cast.tp.connection'
 $script:NsHeartbeat = 'urn:x-cast:com.google.cast.tp.heartbeat'
 $script:NsReceiver = 'urn:x-cast:com.google.cast.receiver'
 $script:NsMedia = 'urn:x-cast:com.google.cast.media'
+$script:NsYouTube = 'urn:x-cast:com.google.youtube.mdx'
+$script:YouTubeAppId = '233637DE'
 $script:ServiceName = '_googlecast._tcp.local'
 
 # ---------------------------------------------------------------- mDNS
@@ -283,10 +286,9 @@ function Receive-CastReply($Stream, [string]$Namespace, [string]$Type, [datetime
     return $null
 }
 
-function Get-CastStatus {
-    # Returns the receiver status and, when the running app speaks the media
-    # namespace, its media status. Changes nothing on the device.
-    param([Parameter(Mandatory)][string]$Address, [int]$Port = 8009, [int]$TimeoutSeconds = 8)
+function Open-CastChannel {
+    # TLS to the device and a CONNECT to its platform. The caller closes Tcp.
+    param([string]$Address, [int]$Port, [int]$TimeoutSeconds)
     if (-not ('ParallaxTrial.CastCertificate' -as [type])) {
         # Cast devices present certificates no Windows root vouches for, so the
         # channel is encrypted but the device's identity is not checked.
@@ -307,6 +309,20 @@ namespace ParallaxTrial {
         $ssl = New-Object Net.Security.SslStream($tcp.GetStream(), $false, [ParallaxTrial.CastCertificate]::Accept)
         $ssl.AuthenticateAsClient($Address, $null, [Security.Authentication.SslProtocols]::Tls12, $false)
         Send-CastJson $ssl 'receiver-0' $script:NsConnection @{ type = 'CONNECT' }
+        return [pscustomobject]@{ Tcp = $tcp; Stream = $ssl }
+    } catch {
+        $tcp.Close()
+        throw
+    }
+}
+
+function Get-CastStatus {
+    # Returns the receiver status and, when the running app speaks the media
+    # namespace, its media status. Changes nothing on the device.
+    param([Parameter(Mandatory)][string]$Address, [int]$Port = 8009, [int]$TimeoutSeconds = 8)
+    $channel = Open-CastChannel $Address $Port $TimeoutSeconds
+    $ssl = $channel.Stream
+    try {
         Send-CastJson $ssl 'receiver-0' $script:NsReceiver @{ type = 'GET_STATUS'; requestId = 1 }
         $receiver = Receive-CastReply $ssl $script:NsReceiver 'RECEIVER_STATUS' ((Get-Date).AddSeconds($TimeoutSeconds))
         $media = $null
@@ -323,9 +339,39 @@ namespace ParallaxTrial {
         }
         return [pscustomobject]@{ Receiver = $receiver; Media = $media; MediaError = $mediaError }
     } finally {
-        $tcp.Close()
+        $channel.Tcp.Close()
+    }
+}
+
+function Get-CastScreenId {
+    # Asks a YouTube app that is ALREADY running for its Lounge screen id. Never
+    # launches an app or changes playback or volume. State is 'ok',
+    # 'no-status', 'not-running' or 'no-screen-id'. ScreenId is a credential.
+    param([Parameter(Mandatory)][string]$Address, [int]$Port = 8009, [int]$TimeoutSeconds = 8)
+    $answer = [pscustomobject]@{ State = 'no-status'; Running = ''; ScreenId = $null; Fields = @() }
+    $channel = Open-CastChannel $Address $Port $TimeoutSeconds
+    try {
+        Send-CastJson $channel.Stream 'receiver-0' $script:NsReceiver @{ type = 'GET_STATUS'; requestId = 1 }
+        $receiver = Receive-CastReply $channel.Stream $script:NsReceiver 'RECEIVER_STATUS' ((Get-Date).AddSeconds($TimeoutSeconds))
+        if ($null -eq $receiver) { return $answer }
+        $apps = @($receiver.status.applications | Where-Object { $_ })
+        $answer.Running = @($apps | ForEach-Object { $_.displayName }) -join ', '
+        $youtube = @($apps | Where-Object { $_.appId -eq $script:YouTubeAppId -and $_.transportId -and (@($_.namespaces | ForEach-Object { $_.name }) -contains $script:NsYouTube) })
+        if (-not $youtube.Count) { $answer.State = 'not-running'; return $answer }
+        $answer.State = 'no-screen-id'
+        $transport = $youtube[0].transportId
+        Send-CastJson $channel.Stream $transport $script:NsConnection @{ type = 'CONNECT' }
+        Send-CastJson $channel.Stream $transport $script:NsYouTube @{ type = 'getMdxSessionStatus' }
+        try { $reply = Receive-CastReply $channel.Stream $script:NsYouTube 'mdxSessionStatus' ((Get-Date).AddSeconds($TimeoutSeconds)) }
+        catch [IO.IOException] { return $answer }
+        if ($null -eq $reply -or $null -eq $reply.data) { return $answer }
+        $answer.Fields = @($reply.data.PSObject.Properties.Name)
+        if ($reply.data.screenId) { $answer.ScreenId = [string]$reply.data.screenId; $answer.State = 'ok' }
+        return $answer
+    } finally {
+        $channel.Tcp.Close()
     }
 }
 
 Export-ModuleMember -Function New-MdnsQuery, Read-MdnsRecords, Get-CastDevicesFromRecords, Find-CastDevices,
-    ConvertTo-CastMessage, ConvertFrom-CastMessage, Write-CastFrame, Read-CastFrame, Get-CastStatus
+    ConvertTo-CastMessage, ConvertFrom-CastMessage, Write-CastFrame, Read-CastFrame, Get-CastStatus, Get-CastScreenId

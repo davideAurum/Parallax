@@ -68,6 +68,28 @@ Assert-That ($console -match 'nowPlaying .*videoId=abcdefghijk.*state=1\(playing
 Assert-That ((Hide-TrialSecret ('x?loungeIdToken=' + [Uri]::EscapeDataString($pairing.LoungeToken))) -notmatch 'SECRET') 'an escaped token in a message is hidden'
 Assert-That (Remove-TvPairing -Root $WorkRoot) 'pairing can be forgotten'
 
+# --- Cast-session pairing store, screen id redaction ---------------------------
+$tvStore = New-CastPairing -ScreenId 'SECRET-TV-SCREEN' -LoungeToken 'SECRET-TV-TOKEN' -Name 'Sample TV'
+$tvStore.Cast = $false
+Save-TvPairing $tvStore -Root $WorkRoot
+$castStore = New-CastPairing -ScreenId 'SECRET-CAST-SCREEN' -LoungeToken 'SECRET-CAST-TOKEN' -Name 'Sample cast'
+Save-TvPairing $castStore -Root $WorkRoot
+Assert-That ((Test-Path (Join-Path $WorkRoot 'cast-pairing.json')) -and [IO.File]::ReadAllText((Join-Path $WorkRoot 'cast-pairing.json')) -notmatch 'SECRET') 'cast pairing stored apart, encrypted'
+Assert-That ((Read-TvPairing -Root $WorkRoot -Cast).ScreenId -ceq 'SECRET-CAST-SCREEN' -and (Read-TvPairing -Root $WorkRoot).ScreenId -ceq 'SECRET-TV-SCREEN') 'each pairing reads back its own'
+Assert-That ((Remove-TvPairing -Root $WorkRoot -Cast) -and (Remove-TvPairing -Root $WorkRoot)) 'both can be forgotten'
+$idle = ConvertTo-Json -InputObject (Protect-TrialValue (ConvertFrom-Json '{"data":{"screenId":"abc123def","playerParams":"xyz987"},"screen_ids":"qrs456"}')) -Depth 20 -Compress
+Assert-That ($idle -notmatch 'abc123def|xyz987|qrs456') "screen ids are redacted by name: $idle"
+
+# --- Up next from an id list ---------------------------------------------------
+$list = 'v0,v1,v2,v3,v4,v5'
+$up = Get-UpNext ([ordered]@{ videoId = 'v1'; mdxExpandedReceiverVideoIdList = $list })
+Assert-That ($up.Index -eq 1 -and $up.Count -eq 6 -and ($up.Next -join ',') -ceq 'v2,v3,v4') 'up next found from the video id'
+$up = Get-UpNext ([ordered]@{ videoId = 'v4'; currentIndex = '4'; mdxExpandedReceiverVideoIdList = $list })
+Assert-That ($up.Index -eq 4 -and ($up.Next -join ',') -ceq 'v5' -and $up.Next.Count -eq 1) 'up next near the end'
+Assert-That ((Get-UpNext ([ordered]@{ videoId = 'v5'; mdxExpandedReceiverVideoIdList = $list })).Next.Count -eq 0) 'nothing after the last'
+Assert-That ((Get-UpNext ([ordered]@{ videoId = 'zz'; mdxExpandedReceiverVideoIdList = $list })).Index -eq -1) 'a video outside the list'
+Assert-That ($null -eq (Get-UpNext ([ordered]@{ videoId = 'v1' }))) 'no list, no up next'
+
 # --- Requests (built, never sent) --------------------------------------------
 $bind = Get-LoungeBindRequest $session
 Assert-That ($bind.Method -eq 'POST' -and $bind.Url -match '/api/lounge/bc/bind\?RID=1&VER=8' -and $bind.Body -match 'device=REMOTE_CONTROL') 'bind request'
@@ -233,9 +255,59 @@ try {
 } finally {
     $listener.Stop()
     $server.Worker.Dispose()
-    $certificate.Dispose()
-    $rsa.Dispose()
 }
+
+# Asking a stand-in YouTube app for its screen id, and the cases that must stop.
+$mdx = '"namespaces":[{"name":"urn:x-cast:com.google.youtube.mdx"}]'
+$cases = @(
+    @{ Name = 'running'; App = '{"appId":"233637DE","displayName":"YouTube","transportId":"web-9",' + $mdx + '}'; State = 'ok'
+        Sent = 'receiver-0 CONNECT|receiver-0 GET_STATUS|web-9 CONNECT|web-9 getMdxSessionStatus' }
+    @{ Name = 'another app'; App = '{"appId":"CC32E753","displayName":"Spotify","transportId":"web-2",' + $mdx + '}'; State = 'not-running'
+        Sent = 'receiver-0 CONNECT|receiver-0 GET_STATUS' }
+    @{ Name = 'idle device'; App = ''; State = 'not-running'; Sent = 'receiver-0 CONNECT|receiver-0 GET_STATUS' }
+)
+foreach ($case in $cases) {
+    $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $port = $listener.LocalEndpoint.Port
+    $castSeen = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
+    $server = Start-Background -Arguments $listener, $certificate, $castSeen, (Join-Path $PSScriptRoot 'CastProbe.psm1'), $case.App -Script {
+        param($listener, $certificate, $seen, $module, $app)
+        Import-Module $module
+        $client = $listener.AcceptTcpClient()
+        $ssl = New-Object Net.Security.SslStream($client.GetStream(), $false)
+        $ssl.AuthenticateAsServer($certificate, $false, [Security.Authentication.SslProtocols]::Tls12, $false)
+        try {
+            while ($true) {
+                $message = ConvertFrom-CastMessage (Read-CastFrame $ssl)
+                $type = (ConvertFrom-Json $message.Payload).type
+                $null = $seen.Add("$($message.Destination) $type")
+                $reply = $null
+                if ($type -eq 'GET_STATUS') { $reply = '{"type":"RECEIVER_STATUS","status":{"applications":[' + $app + ']}}' }
+                if ($type -eq 'getMdxSessionStatus') { $reply = '{"type":"mdxSessionStatus","data":{"screenId":"SECRET-MDX-SCREEN","deviceId":"SECRET-MDX-DEVICE"}}' }
+                if ($reply) { Write-CastFrame $ssl (ConvertTo-CastMessage 'receiver-0' 'sender-0' $message.Namespace $reply) }
+            }
+        } catch { } finally { $client.Close() }
+    }
+    try {
+        $answer = Get-CastScreenId -Address '127.0.0.1' -Port $port -TimeoutSeconds 10
+        $null = $server.Handle.AsyncWaitHandle.WaitOne(5000)
+        Assert-That ($answer.State -ceq $case.State) "screen id, $($case.Name): state $($answer.State)"
+        Assert-That ((@($castSeen) -join '|') -ceq $case.Sent) "screen id, $($case.Name): sent $(@($castSeen) -join '|')"
+        if ($case.State -eq 'ok') {
+            Assert-That ($answer.ScreenId -ceq 'SECRET-MDX-SCREEN' -and ($answer.Fields -join ',') -ceq 'screenId,deviceId') 'screen id read from the reply'
+        } else {
+            Assert-That ($null -eq $answer.ScreenId) "no screen id when $($case.Name)"
+        }
+    } finally {
+        $listener.Stop()
+        $server.Worker.Dispose()
+    }
+}
+$certificate.Dispose()
+$rsa.Dispose()
+$help = & (Join-Path $PSScriptRoot 'Pair-Cast.ps1') 6>&1 | Out-String
+Assert-That ($help -match 'Nothing sent') 'Pair-Cast does nothing without an address'
 
 Remove-Item -LiteralPath $WorkRoot -Recurse -Force
 Write-Host "OK: $script:Passed checks passed (offline; no device or YouTube behaviour is verified)."

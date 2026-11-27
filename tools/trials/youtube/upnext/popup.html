@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Up next (trial)</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { width: 360px; margin: 12px; font: 13px/1.4 "Segoe UI", sans-serif; }
+  h1 { margin: 0; font-size: 16px; }
+  #detail, #now, .channel { opacity: .75; }
+  ol { max-height: 260px; overflow: auto; padding-left: 28px; }
+  li { margin-bottom: 4px; }
+  #notes { padding-left: 16px; }
+  textarea { box-sizing: border-box; width: 100%; height: 120px; font: 11px Consolas, monospace; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+</style>
+</head>
+<body>
+  <h1 id="source">Reading...</h1>
+  <div id="detail"></div>
+  <div id="now"></div>
+  <ol id="list"></ol>
+  <ul id="notes"></ul>
+  <div class="row">
+    <button id="copy" type="button" disabled>Copy report</button>
+    <label><input id="titles" type="checkbox"> include titles and channels</label>
+  </div>
+  <div id="copied" role="status"></div>
+  <textarea id="report" readonly hidden></textarea>
+  <script src="extract.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

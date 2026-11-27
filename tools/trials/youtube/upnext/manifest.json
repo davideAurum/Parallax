@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Parallax trial: YouTube Up next",
+  "version": "0.1.0",
+  "description": "Throwaway trial. Reads Up next on youtube.com and shows it in this popup. Sends and stores nothing.",
+  "minimum_chrome_version": "111",
+  "action": { "default_title": "YouTube Up next (trial)", "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["extract.js", "collect.js", "content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["probe-main.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

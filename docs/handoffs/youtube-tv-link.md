@@ -116,3 +116,70 @@ were checked with local Cast status, not by the HTTP answer.
   while a read of the playlist page found 16 videos, so 15 was expected. That
   read drops duplicate videos, which could explain it (a guess). **Unexplained.**
 - **No command was sent to the TV's own app** through the TV-code pairing.
+
+## Not verified
+
+- Speaker or display: **skipped by the user's decision**; speakers are untested.
+  Discovery found only the TV.
+- Any command to the TV's own app (route A).
+- Starting a playlist without a video id; private playlists; Mixes; shuffle and
+  loop; playlist order past three videos; queue edits from a phone.
+- The TV app's up next for the user's own playlists and Mixes, and with autoplay
+  off.
+- Whether the cast-session screen id and token survive stopping and restarting a
+  cast, or a TV restart.
+- Token refresh, and how long the TV-code pairing lasts, over days.
+- Local Cast over a long-lived connection (pushed status updates).
+- Recovery after the PC sleeps or the network drops.
+- What the casting Chrome tab shows or does while another client sends commands.
+
+## Go or no-go
+
+| Route | Now playing | Up next | Controls | Decision |
+|---|---|---|---|---|
+| A. TV-code pairing, TV's own app | Yes (titles by lookup) | Yes, from the id list | Not tried | **Go** for now playing and up next. Controls need a live check first. |
+| A during a Chrome cast | No | No | No | **No-go.** |
+| B. Local Cast read | Yes, with title | No | Not tried | **Go** for a cast's now playing: read-only, no credentials. |
+| C. Cast-session pairing | Yes (titles by lookup) | No | Yes | **Go** for controls and starting a playlist, subject to decision 2 below. **No-go** for up next. |
+| Speaker or display | - | - | - | **No result.** Leave out of stage 2. |
+
+**Overall: go for stage 2**, with one limit: Queue can show a real up next only
+for the TV's own app. For a Chrome cast it has to say up next is unavailable.
+The goal's primary endpoint names a cast from Chrome, so its wording needs to
+allow for that.
+
+Needs the user before stage 2 ships anything:
+
+1. Accept "unavailable" for up next during a Chrome cast.
+2. Allow shipped Media to ask the cast app for its screen id and store it. The
+   approval so far (goal log `youtube-playback-11`) covers this trial.
+
+## What stage 2 needs
+
+- **One long-lived worker.** A Lounge session is a long poll. AGENTS.md rules out
+  repeated shell or process launches for polling, so: one opt-in, explicitly
+  started worker (the Spotify queue provider is the existing pattern) that holds
+  the connection, writes a snapshot Rainmeter reads and takes commands by request
+  file. It must rejoin after `loungeScreenDisconnected` with backoff, merge
+  partial events, advance the position itself between events and keep the latest
+  id list.
+- **Choosing the route.** The TV's own app and a cast are different screens. The
+  worker has to notice which one is live; local Cast status can say whether a
+  cast is running. A cast's screen id may have to be asked again each time.
+- **Titles.** Lounge events have none: look each new id up on YouTube's public
+  oEmbed, cache it, and show an honest placeholder when there is no answer. Up
+  next needs only the entries shown. Local Cast status already has the current
+  title.
+- **Credentials.** Screen ids and tokens can control the screen. Keep them
+  encrypted for the Windows account (the trial uses DPAPI), outside the skin
+  folder and the repo, never in logs or snapshots, with a Forget action. None of
+  them is ever distributed.
+- **Privacy.** Video ids and titles show what was watched; keep caches local and
+  deletable.
+- **Honest states.** The API is undocumented and can change without notice: show
+  not paired, TV off, disconnected and up next unavailable, never a guess.
+- **Independent code.** [pyytlounge](https://github.com/FabioGNR/pyytlounge) is
+  GPL-3.0. The trial was written from protocol facts without copying it, and the
+  shipped version must be too. The trial README lists the sources and licenses.
+- **Dependencies.** When it ships, record it in Media's module document and
+  `docs/DEPENDENCIES.md`. The trial adds nothing to the suite.

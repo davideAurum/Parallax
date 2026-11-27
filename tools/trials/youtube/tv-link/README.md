@@ -4,10 +4,11 @@ Throwaway trial scripts: what does a TV paired with **Link with TV code**
 (YouTube's unofficial Lounge API) and a Google Cast speaker or display report,
 and what does it obey? Nothing here ships and no skin uses it.
 
-**Status:** the TV-code pairing, the watcher and the speaker probe have had first
-live runs (goal log `youtube-playback`: a TV's own app reports through the pairing;
-a Chrome cast disconnects it but is readable over local Cast). The cast-session
-pairing (`Pair-Cast.ps1`, `-Cast`) has **not** run against a device or YouTube.
+**Status:** live testing is finished (2026-11-27, one TV). Results, limits and the
+go/no-go are in
+[docs/handoffs/youtube-tv-link.md](../../../../docs/handoffs/youtube-tv-link.md).
+The speaker trial was skipped. The run order below is the plan as written before
+those runs.
 
 ## Dependencies
 
@@ -184,20 +185,8 @@ against stand-in servers on 127.0.0.1, connect, streaming, command and
 disconnect, the Cast TLS exchange, and asking for the screen id (including that
 nothing further is sent when YouTube is not running).
 
-Unverified until run for real:
-
-- YouTube documents none of the Lounge API and can change it at any time. Any
-  endpoint, parameter or event not seen in a live run is a guess.
-- Token refresh and the disconnect request.
-- The whole cast-session pairing: whether the app answers `getMdxSessionStatus`,
-  whether its screen id gets a token, what that session reports and obeys, and
-  how long the id stays valid.
-- That a bad or cut-off stream recovers, and that Ctrl+C during a quiet wait
-  disconnects cleanly.
-- Whether events carry a title (the sources read suggest they do not).
-- mDNS on this network (Windows Firewall may block the replies), and any real
-  Cast device. A speaker group or a YouTube app that offers no media namespace
-  would report only the receiver status.
+What the live runs showed and left unverified is in the write-up linked above.
+YouTube documents none of the Lounge API and can change it at any time.
 
 The screen id is a credential: it can be used to control that screen. Asking the
 cast app for it was approved for this trial (goal log `youtube-playback-11`).

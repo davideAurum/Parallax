@@ -172,6 +172,15 @@ the panel (spectrum above, one column) and a scaled display are untested. After
 this run the zoom choice was synced, and Media wrote the seven-field state with
 zoom 0.
 
+## User feedback after stage 2 (2026-11-27): stage 3 on hold
+
+The user is not sure this is the right way to build it, though it does what was
+asked and may be worth keeping as a first level. Seen by the user: it reads as a
+copy of the PiP window laid over the cover; dragging Media leaves the video
+trailing behind, which looks bad, gives away the second window and suggests an
+inefficient mechanism. The functionality they had in mind is still to be
+clarified.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

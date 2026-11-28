@@ -7,7 +7,8 @@ Evidence: [video-cover trial](video-cover.md). The user approved building
 
 With **Video cover** turned on and a YouTube video in Chrome's picture-in-picture
 (PiP) window, Media's cover shows the video, whole, inside its rounded square.
-Close PiP and the thumbnail returns. Opening PiP stays a manual step, and the PiP
+Close PiP, or minimize it (which sends the video
+back to its tab), and the thumbnail returns. Opening PiP stays a manual step, and the PiP
 window stays on screen (it can be dragged almost off it).
 
 ## Decisions proposed
@@ -107,7 +108,7 @@ still needs a run against an ordinary video with both windows measured.
 | --- | --- |
 | Cover while PiP was open | **Changed in 93 of 93 looks**, as did the PiP window in the same samples. |
 | Window order and place | Never behind the panel or off its place (94 looks). |
-| PiP **minimized** by the user (54 s in; first recorded as closed) | **Fails:** the video left the cover. The user reports it as broken. The watch saw no visible PiP window from then on; read again while minimized, Chrome had **hidden** the window (not visible, not minimized in the Windows sense, same place and size). Whether a hidden window still gives a live thumbnail is untried. |
+| PiP **minimized** by the user (54 s in; first recorded as closed) | The video left the cover. The user then saw that minimize **sends the video back to the Chrome tab**: it ends PiP (Chrome keeps a hidden, empty-handed window). Showing the thumbnail again is then expected. To get the window out of the way and keep the video on the cover, drag it almost off screen instead. |
 | Load while showing | 0.24% of one core; 91 MB working set, 74 MB private. |
 
 So the earlier low reading was the protected film, not the worker. Still

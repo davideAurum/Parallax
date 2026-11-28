@@ -3,7 +3,7 @@
 -- downloading; this script names the video, chooses the frame and fades it in.
 local FRAMES = 3
 -- Seconds each picture holds, and of that, how long it takes to come in.
-local HOLD, FADE = 1.0, 0.4
+local HOLD, FADE = 0.6, 0.25
 local video, ready, turn, shown, changed, alpha
 
 local function text(name)

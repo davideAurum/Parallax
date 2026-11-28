@@ -166,7 +166,7 @@ would avoid most of this.
 PiP in other browsers or with a non-English Chrome (it is found by its window
 title); the thumbnail inside a Rainmeter plugin or on a real skin window;
 what the preview looked like to the eye; Edge and Firefox; video fullscreen; a
-locked or sleeping screen; DRM video (a black picture is likely); load on battery
+locked or sleeping screen; DRM video (one purchased film later showed on the cover, see the plan); load on battery
 and whether it wakes this laptop's discrete GPU.
 
 ## Trial code

@@ -92,15 +92,15 @@ So the source was not moving at that later time, which points to a still or
 rarely changing picture rather than a fault in the worker. This is not proof for
 the earlier minute: the PiP window was not measured alongside the cover.
 
-**Explanation found:** the user then confirmed the PiP picture was visibly
-moving, and that it was a feature film on YouTube. Read from the window itself
+**Explanation of the low reading:** the user then confirmed the PiP picture was
+visibly moving, and that it was a feature film on YouTube. Read from the window
 (`PrintWindow`) it was entirely black, and neither that nor the screen read
-changed in 20 s. That is what copy protection (DRM) looks like: visible to the
-eye, unreadable to other programs. Inferred, not confirmed from Chrome. **What
-the cover showed during the film is unknown; expect black.** This will not be
-worked around. Stage 4 must decide what Media does with a protected video
-(a black square instead of the thumbnail is the likely default), and the worker
-still needs a run against an ordinary video with both windows measured.
+changed in 20 s: what copy protection (DRM) looks like to a program (inferred,
+not confirmed from Chrome). An earlier version of this note went on to expect a
+black cover. **That was wrong:** in a later run with a purchased film the user
+saw the movie on the cover ([below](#with-a-purchased-film-60-s)). So the low
+reading measured what a program can read, not what was on screen. Readings of a
+protected video therefore cannot verify the cover; only looking can.
 
 ### With an ordinary video, both windows measured
 
@@ -147,7 +147,7 @@ temporary state file.
 | Worker | Appeared after 1.2 s; never behind the panel or off its place; stopped cleanly. 0.29% of one core, 91 MB. |
 | Read by a program | Nearly all black: at most 162 sampled points of the PiP window were not. |
 | Changes | PiP window and cover each changed in the same 7 of 105 looks (a few seconds, probably text or controls over the picture). |
-| What the user saw on the cover | Not yet reported. Screen reads cannot see protected video, so only their eyes can say. |
+| What the user saw on the cover | **The movie.** Windows displays it in the thumbnail although programs read it as black. |
 
 ## Risks
 
@@ -159,6 +159,7 @@ temporary state file.
   video by themselves.
 - **Security software** may question a script that compiles code at start.
   Untested.
-- **Protected films** (DRM) are expected to show black; see above.
+- **Protected films** showed on the cover in the one run looked at (this laptop,
+  its 100% screen). Other films, services and screens are untried.
 - Media's files may also be changed by the TV queue work; merge one before
   starting the other.

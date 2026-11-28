@@ -16,6 +16,13 @@ public class Moving : Form {
     timer.Interval = 100; timer.Tick += delegate { frame++; Invalidate(); }; timer.Start(); }
   protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(Color.FromArgb(40, (frame * 23) % 256, 200)); e.Graphics.FillRectangle(Brushes.White, (frame * 31) % 480, 0, 60, 270); }
 }
+// A window with a moving "video" panel inside a still red page.
+public class Page : Form {
+  public readonly Panel Video = new Panel(); int frame; readonly Timer timer = new Timer();
+  public Page(string title, Point at) { Text = title; StartPosition = FormStartPosition.Manual; Location = at; ClientSize = new Size(480, 360); TopMost = true; BackColor = Color.FromArgb(200, 30, 30);
+    Video.Name = "videoBox"; Video.Bounds = new Rectangle(40, 50, 320, 180); Controls.Add(Video);
+    timer.Interval = 100; timer.Tick += delegate { frame++; Video.BackColor = Color.FromArgb(20, 60 + (frame * 23) % 190, 220); }; timer.Start(); }
+}
 public static class Screen0 {
   public delegate bool P(IntPtr h, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L,T,Rt,B; }
@@ -45,6 +52,7 @@ New-Item -ItemType Directory -Force $config, (Join-Path $run 'Plugins') | Out-Nu
 Copy-Item -LiteralPath $Dll -Destination (Join-Path $run 'Plugins\ParallaxVideoCover.dll')
 $title = 'Parallax plugin trial source'
 $ini = Join-Path $config 'Trial.ini'
+$pageTitle = 'Parallax plugin trial page'
 Set-Content -LiteralPath $ini -Encoding Unicode -Value @"
 [Rainmeter]
 Update=250
@@ -98,10 +106,31 @@ Meter=Shape
 X=300
 Y=0
 Shape=Rectangle 0,0,120,120 | Fill Color 40,40,44,255 | StrokeWidth 0
+
+; Cuts one element out of a window, as for the video in the YouTube app.
+[MeterPageBack]
+Meter=Shape
+X=0
+Y=340
+Shape=Rectangle 0,0,300,300 | Fill Color 40,40,44,255 | StrokeWidth 0
+
+[MeasurePage]
+Measure=Plugin
+Plugin=ParallaxVideoCover
+DynamicVariables=1
+UpdateDivider=1
+Show=1
+X=10
+Y=350
+Size=280
+Zoom=1
+Radius=10
+SourceTitle=$pageTitle
+SourceElement=id:videoBox
 "@
 Set-Content -LiteralPath (Join-Path $run 'Rainmeter.ini') -Encoding Unicode -Value "[Rainmeter]`r`nSkinPath=$skins\`r`nDisableVersionCheck=1`r`nDisableAutoUpdate=1`r`nLogging=1`r`nTrayIcon=0`r`n`r`n[PluginTrial]`r`nActive=1`r`nWindowX=80`r`nWindowY=80`r`nAlwaysOnTop=2`r`nSavePosition=0`r`n"
 
-$rainmeter = $null; $source = $null
+$rainmeter = $null; $source = $null; $page = $null
 $script:failures = 0
 function Pump([int]$ms) { $w = [Diagnostics.Stopwatch]::StartNew(); while ($w.ElapsedMilliseconds -lt $ms) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 } }
 function Check([bool]$ok, [string]$what) { if (-not $ok) { $script:failures++ }; '{0}  {1}' -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $what }
@@ -147,7 +176,34 @@ try {
     Check ($c.Picture -eq 0) "goes when the source window closes: picture $($c.Picture)/$($c.Points)"
     $rainmeter.Refresh()
     Check (-not $rainmeter.HasExited) 'the test Rainmeter is still running'
+    # The element inside a window: only it may show, and it must be followed.
+    $page = New-Object Page($pageTitle, (New-Object Drawing.Point(620, 380)))
+    $page.Show()
+    # A Rainmeter on a scaled screen draws everything, the picture included, larger:
+    # the page section sits at 16,356 of a skin 420 units wide.
+    function Look-Part { $r = New-Object Screen0+R; [void][Screen0]::GetWindowRect($skin, [ref]$r); $k = ($r.Rt - $r.L) / 420.0
+        [Screen0]::Grab($r.L + [int](16 * $k), $r.T + [int](356 * $k), [int](268 * $k), [int](268 * $k)) }
+    function Count-Red($px) { @($px | Where-Object { (($_ -shr 16) -band 255) -gt 150 -and (($_ -shr 8) -band 255) -lt 80 }).Count }
+    function Count-Video($px) { @($px | Where-Object { (($_ -shr 16) -band 255) -lt 60 -and ($_ -band 255) -gt 180 }).Count }
+    Pump 4000
+    $a = Look-Part; Pump 400; $b = Look-Part
+    Check ((Count-Video $a) -gt $a.Count * 0.9 -and (Count-Red $a) -eq 0 -and ($a -join ',') -ne ($b -join ',')) "draws only the element, moving: video $(Count-Video $a)/$($a.Count), page $(Count-Red $a)"
+    $page.Video.Bounds = New-Object Drawing.Rectangle(150, 150, 240, 135); Pump 1500
+    $c = Look-Part
+    Check ((Count-Video $c) -gt $c.Count * 0.9 -and (Count-Red $c) -eq 0) "follows the element when it moves and resizes: video $(Count-Video $c)/$($c.Count), page $(Count-Red $c)"
+    $page.WindowState = 'Minimized'; Pump 1500
+    $d = Look-Part
+    Check ((Count-Video $d) -eq 0) "draws nothing while that window is minimized: video $(Count-Video $d)"
+    $page.WindowState = 'Normal'; Pump 2500
+    $e = Look-Part
+    Check ((Count-Video $e) -gt $e.Count * 0.9) "comes back after restoring: video $(Count-Video $e)/$($e.Count)"
+    $page.Close(); $page = $null; Pump 1500
+    $f = Look-Part
+    Check ((Count-Video $f) -eq 0) "goes when that window closes: video $(Count-Video $f)"
+    $rainmeter.Refresh()
+    Check (-not $rainmeter.HasExited -and $rainmeter.Responding) 'the test Rainmeter is still running and responding'
 } finally {
+    if ($page) { $page.Close() }
     if ($source) { $source.Close() }
     if ($rainmeter -and -not $rainmeter.HasExited) { Stop-Process -InputObject $rainmeter -Force; $null = $rainmeter.WaitForExit(5000) }
     $log = Join-Path $run 'Rainmeter.log'

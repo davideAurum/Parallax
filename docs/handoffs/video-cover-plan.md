@@ -346,6 +346,26 @@ Chrome (its own window, no tabs).
   the largest objection to mirroring without PiP. Minimized would still freeze.
   Not yet built: the plugin cropping to that rectangle and following it.
 
+## Built: live mirror of the YouTube app's video (2026-11-27)
+
+The user asked for it. The plugin's source is now the picture-in-picture window
+when open, otherwise the video inside the YouTube **web app** window (Chrome app
+id `agimnkijcamfeangaknmldooml`; ordinary tabs are never used). `Follower.h`
+reads the video element's rectangle through UI Automation on its own thread (2 s
+call limit), every 0.2 s; the measure now updates every tick. Nothing is drawn
+while the window is minimized or the video is more than half out of view.
+
+| Check | Result |
+| --- | --- |
+| `Test-Plugin.ps1`, separate Rainmeter | 12 of 12: only the element is drawn and it moves; followed after moving and resizing; gone when minimized or closed; back after restore. |
+| Real YouTube app, separate Rainmeter | Cropped exactly to the video, both whole and zoomed (one picture of the test panel viewed, then deleted). It kept changing. The test Rainmeter used 2 to 3% of one core. |
+
+Known: two measures on one skin drawing the same window showed only one (Media
+has one). The player controls appear in the mirror while YouTube shows them, and a
+scrolled video may include the page's top bar. Untried: in the developer copy,
+the mini player, home-page hover previews (which use the same element class),
+Edge's version of the app, and 32-bit.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

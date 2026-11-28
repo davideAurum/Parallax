@@ -13,7 +13,7 @@ $batch = Join-Path $OutDir 'build.cmd'
 Set-Content -LiteralPath $batch -Encoding Default -Value @(
     '@echo off'
     ('call "{0}" >nul || exit /b 1' -f $vcvars)
-    ('cl /nologo /LD /O2 /MT /EHsc /W4 /DUNICODE /D_UNICODE "{0}" /Fo"{1}\\" /Fe"{1}\ParallaxVideoCover.dll" /link dwmapi.lib user32.lib' -f $source, $OutDir)
+    ('cl /nologo /LD /O2 /MT /EHsc /W4 /DUNICODE /D_UNICODE "{0}" /Fo"{1}\\" /Fe"{1}\ParallaxVideoCover.dll" /link dwmapi.lib user32.lib shell32.lib ole32.lib oleaut32.lib propsys.lib' -f $source, $OutDir)
 )
 $out = & $batch
 $code = $LASTEXITCODE

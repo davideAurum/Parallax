@@ -1361,7 +1361,7 @@ class SkinContractTests(unittest.TestCase):
         self.assertEqual(off,[])
         on=source_lines(folder/'VideoCover1.inc')
         for line in ('[MeasureVideoCover]','Plugin=ParallaxVideoCover','Group=ParallaxIdlePause',
-                     'UpdateDivider=#MediaLegacyDivider#','AllowPlayer=YouTube','Zoom=#MediaCoverZoom#',
+                     'UpdateDivider=1','AllowPlayer=YouTube','Zoom=#MediaCoverZoom#',
                      '[MeterVideoCoverBack]','Hidden=1'):
             self.assertIn(line,on)
 

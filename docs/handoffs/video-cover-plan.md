@@ -1,7 +1,7 @@
 # Plan: live video on Media's cover (2026-11-27)
 
-Evidence: [video-cover trial](video-cover.md). **Planned, not built.** The user
-asked for this plan; building has not been approved.
+Evidence: [video-cover trial](video-cover.md). The user approved building
+**stage 1** ([built](#stage-1-built-2026-11-27)); later stages are not started.
 
 ## What the user would get
 
@@ -18,7 +18,7 @@ window stays on screen (it can be dragged almost off it).
 | Default | Off. | On. |
 | Which videos | Only while Media's current player is YouTube. A PiP of something else is not mirrored. | Any PiP window. |
 | Layout | Two columns only. The one-column cover is 36 px, too small for video. | Both. |
-| Timing | After `0.2.0-beta.1`: features are [frozen](../UNRELEASED.md#open-before-020-beta1) until then. | Lift the freeze for this. |
+| Timing | Now. The user said on 2026-11-27 they did not intend a feature freeze (the note in `UNRELEASED.md` and the roadmap dates from 2026-10-28). | After the beta. |
 
 Cost to expect: the helper's window code used under 1% of one core. A PowerShell
 host would add memory (a guess: 60 to 100 MB, against 26 MB measured for the
@@ -47,6 +47,28 @@ Each ends with a check; stop if it fails.
    GPU on battery.
 5. **Ship.** Docs, the Dependencies section (Chrome or Edge with PiP), packaging
    manifest, `UNRELEASED.md`.
+
+## Stage 1 built (2026-11-27)
+
+`Modules/Media/VideoCover/`: `VideoCoverProvider.ps1` (`Run`, `Stop`) compiles
+`VideoCoverWindow.cs.txt` at start. Nothing in Media starts it, and the files are
+not in the packaging allowlist, so no release or developer copy contains them yet.
+The cover's place is still passed by hand.
+
+`tests/Test-VideoCoverProvider.ps1` (10 checks, 0 failures, no visible window)
+covers: giving up with no skin window, one worker per config, Stop, leaving when
+the owning process or the skin window goes, and not starting for a gone owner.
+The owner and the skin were stand-ins; quitting a real Rainmeter is untested.
+
+| Idle worker | Measured |
+| --- | --- |
+| CPU | 0.16% of one core over 10 s (0.47% before the tick was slowed to 1 s while nothing shows) |
+| Memory | 87 MB working set, 72 MB private |
+| Running Source and Queue helpers, for comparison | 50 and 53 MB working set, 71 and 83 MB private |
+
+Memory is in line with Media's other helpers, so the script host stays. Not yet
+run with a picture showing; `Stop` sent before the worker has started up is lost,
+which stage 3's start/stop handling has to cover.
 
 ## Risks
 

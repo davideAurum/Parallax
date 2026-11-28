@@ -383,7 +383,8 @@ other parts of the window, late. The video's rectangle was kept in screen
 coordinates and converted against the window's current place. It is now kept
 relative to the window and not re-read while the window is moving. New test: 20
 moves, looked at straight after each, always the element and no page (15 of 15
-in all). Not yet seen with a real Chrome window.
+in all). The user then confirmed on their own YouTube window that the cover stays
+on the video while it is dragged.
 
 ## Risks
 

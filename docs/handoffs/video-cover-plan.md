@@ -91,6 +91,16 @@ So the source was not moving at that later time, which points to a still or
 rarely changing picture rather than a fault in the worker. This is not proof for
 the earlier minute: the PiP window was not measured alongside the cover.
 
+**Explanation found:** the user then confirmed the PiP picture was visibly
+moving, and that it was a feature film on YouTube. Read from the window itself
+(`PrintWindow`) it was entirely black, and neither that nor the screen read
+changed in 20 s. That is what copy protection (DRM) looks like: visible to the
+eye, unreadable to other programs. Inferred, not confirmed from Chrome. **What
+the cover showed during the film is unknown; expect black.** This will not be
+worked around. Stage 4 must decide what Media does with a protected video
+(a black square instead of the thumbnail is the likely default), and the worker
+still needs a run against an ordinary video with both windows measured.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker
@@ -101,6 +111,6 @@ the earlier minute: the PiP window was not measured alongside the cover.
   video by themselves.
 - **Security software** may question a script that compiles code at start.
   Untested.
-- **DRM video** would likely show black.
+- **Protected films** (DRM) are expected to show black; see above.
 - Media's files may also be changed by the TV queue work; merge one before
   starting the other.

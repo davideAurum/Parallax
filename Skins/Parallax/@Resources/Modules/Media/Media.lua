@@ -142,6 +142,14 @@ function Update(immediate)
         -- this, so a switch asks it to read again now: card and drawer agree.
         if applied.screenTv ~= nil and applied.screenTv ~= tv then SKIN:Bang('!UpdateMeasure', 'MeasureQueueStatus') end
         applied.screenTv = tv
+        -- The open spectrum drawer (DrawerCapture0.inc) says the audio is on the
+        -- TV, instead of "Idle - quiet", while there is no signal here and the
+        -- card shows the TV or this PC's tab is casting: shown playing while
+        -- the browser reports its own video paused or stopped (PlayState.lua),
+        -- the only cast signal there is. A fixed word, never metadata.
+        local reported = number('MeasureReportedState')
+        local casting = localTrack and state == 1 and reported ~= nil and reported ~= 1
+        change('var:MediaAudioElsewhere', (tv or casting) and '1' or '0', '!SetVariable', 'MediaAudioElsewhere', (tv or casting) and '1' or '0')
         -- This PC's text hides under the TV's; the group alone governs it otherwise.
         for _, name in ipairs({ 'MeterTrackTitle', 'MeterArtist', 'MeterAlbum' }) do
             changed = meter(name, track) or changed

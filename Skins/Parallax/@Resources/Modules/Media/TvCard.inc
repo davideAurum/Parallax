@@ -7,6 +7,12 @@
 ; PC-or-TV rule. It writes nothing and starts nothing; with no worker it says PC.
 ; Its value packs the card's fields; each TvField.lua measure hands one of them
 ; to a meter, so the TV's title and channel never pass through a bang.
+[Variables]
+; 1 while the audio plays on the TV (the card shows it, or this PC's tab casts):
+; Media.lua sets it, and the open spectrum drawer (DrawerCapture0.inc) then says
+; so instead of "Idle - quiet" when there is no signal here.
+MediaAudioElsewhere=0
+
 [MeasureTvCard]
 Measure=Script
 Group=ParallaxIdlePause
@@ -28,12 +34,17 @@ ScriptFile=#@#Modules\Media\TvField.lua
 Field=channel
 UpdateDivider=#MediaLegacyDivider#
 
-; The current video's thumbnail in the private TV folder, or empty.
+; The current video's thumbnail in the private TV folder, or empty. Before its
+; first update a Script measure reads 0, which MeterTvCover would open as
+; Media\0.png (as MeasureCover guards in WebNowPlaying.inc): anchored, so a real
+; path is never touched.
 [MeasureTvCover]
 Measure=Script
 Group=ParallaxIdlePause
 ScriptFile=#@#Modules\Media\TvField.lua
 Field=cover
+RegExpSubstitute=1
+Substitute="^0$":""
 UpdateDivider=#MediaLegacyDivider#
 
 ; "1:23 / 4:56", or empty while the TV gives no length.

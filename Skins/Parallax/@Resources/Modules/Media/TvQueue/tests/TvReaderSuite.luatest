@@ -447,6 +447,22 @@ function Suite.run(sourcePath)
         local off = drawer({ tvOn = false, tv = tvsnap(nil, eight) })
         equal(off.reader:tvControl('pause'), false, 'a drawer without TvQueue writes nothing')
     end)
+    scenario('a Chrome tab casting to a TV: up next is not available', function()
+        local st = drawer({ tv = tvsnap(nil, eight), spotify = spotify({ { 'Spotify song', 'Artist' } }),
+            track = { connection = 1, player = 'YouTube', title = 'Cast video', artist = 'C', state = 1, reported = 2 } })
+        equal(st.reader:update(), 'Up next is not available while casting', 'shown playing, reported paused: casting')
+        equal(st.reader.source, 'casting'); equal(st.texts.MeterQueueRow1, 'Up next is not available while casting')
+        equal(st.cursors.MeterQueueHit1, '0', 'not clickable'); equal(st.reader:play(1), false)
+        equal(st.reader:refreshView(), false, 'nothing to refresh'); equal(st.reader:tvControl('pause'), false, 'the TV is not asked')
+        equal(st.visible.MeterQueueTabPlaylists, false)
+        st.track.reported = 0
+        equal(st.reader:update(), 'Up next is not available while casting', 'reported stopped casts too')
+        st.track.reported = 1
+        equal(st.reader:update(), 'YouTube up next is not available yet', 'playing in the tab itself is not a cast')
+        st.track.state, st.track.reported = 2, 2
+        st.files[TV] = tvsnap({ upnext = 'none', total = 0 })
+        equal(st.reader:update(), 'YouTube up next is not available yet', 'a cast paused on the TV cannot be told from a paused tab')
+    end)
     return passed, cases
 end
 

@@ -1181,6 +1181,39 @@ function suite.run(sourcePath, optionsPath, playStatePath)
         f.reset()
         check(f.env.Control('Previous') == true and f.calls()[1][2] == 'MeasureConnection' and f.calls()[1][3] == 'Previous', "back on this PC: this PC's player again")
     end)
+    scenario('the spectrum drawer learns when the audio is on the TV', function()
+        local function variable(f)
+            local found = nil
+            for _, call in ipairs(f.calls()) do
+                if call[1] == '!SetVariable' then
+                    check(call[2] == 'MediaAudioElsewhere', 'only the one fixed variable')
+                    found = call[3]
+                end
+            end
+            return found
+        end
+        local f = fixture(withCard('tv', 'playing', '', ''))
+        f.env.Update()
+        check(variable(f) == '1', 'the card shows the TV: the audio is there')
+        f.reset()
+        f.env.Update()
+        check(variable(f) == nil, 'set once, not every sample')
+        f.values.MeasureTvCard.text = tvCard('pc', '', '', '').text
+        f.env.Update()
+        check(variable(f) == '0', 'back on this PC, playing here: not on the TV')
+        local cast = fixture({ MeasureTvCard = tvCard('pc', '', '', ''), MeasureTvCover = { text = '' }, MeasureTvTiming = { text = '' },
+            MeasureReportedState = { value = 2 } })
+        cast.values.MeasureState.value = 1
+        cast.env.Update()
+        check(variable(cast) == '1', "a casting tab (shown playing, its own video paused) plays on the TV")
+        cast.reset()
+        cast.values.MeasureState.value = 2
+        cast.env.Update()
+        check(variable(cast) == '0', 'a paused tab is not detectably casting')
+        local plain = fixture()
+        plain.env.Update()
+        check(variable(plain) == nil, 'without the card (Setup, tests) nothing is set')
+    end)
     return passed, cases
 end
 

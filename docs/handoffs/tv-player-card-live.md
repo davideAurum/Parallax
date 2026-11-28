@@ -1,6 +1,8 @@
 # Live gate: Media's player card on the TV (goal youtube-playback, stage 3)
 
-Run later, together with the user, in the developer copy. Not run by the builder:
+Run later, together with the user, in the developer copy (ParallaxDev). The dev
+copy is updated only by the coordinating session, from integration/dev (which also
+carries the video-cover trial); nobody else syncs it. Not run by the builder:
 every check below is unverified until then. Needs the stage 2 TV worker paired
 and running (Connections > TV, or `TvQueue\TvProvider.ps1 -Command Start`), and
 the user's go-ahead before any command reaches the TV.

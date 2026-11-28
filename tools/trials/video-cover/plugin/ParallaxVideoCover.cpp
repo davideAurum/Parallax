@@ -1,0 +1,169 @@
+// Original Parallax trial plugin: draws another window (the browser's
+// picture-in-picture window) on this skin's own window as a DWM thumbnail, so it
+// moves, layers and hides with the skin. Built by Build.ps1 with MSVC.
+//
+// Measure options (with DynamicVariables=1): Show, X, Y, Size (skin pixels), Zoom
+// (1 fills the square), SourceTitle (trials only; empty means picture-in-picture
+// in a known browser). The measure's value is 1 while something is drawn.
+//
+// The few Rainmeter functions it needs are looked up in the running Rainmeter.dll,
+// so the plugin SDK's header and library are not needed.
+#include <windows.h>
+#include <dwmapi.h>
+#include <string>
+
+namespace {
+
+typedef LPCWSTR(__stdcall* ReadStringFn)(void*, LPCWSTR, LPCWSTR, BOOL);
+typedef double(__stdcall* ReadFormulaFn)(void*, LPCWSTR, double);
+typedef void*(__stdcall* GetFn)(void*, int);
+const int kSkinWindowHandle = 4;   // RmGetType RMG_SKINWINDOWHANDLE
+
+ReadStringFn ReadString;
+ReadFormulaFn ReadFormula;
+GetFn Get;
+
+bool LoadRainmeter() {
+    HMODULE module = GetModuleHandleW(L"Rainmeter.dll");
+    if (!module) return false;
+    ReadString = reinterpret_cast<ReadStringFn>(GetProcAddress(module, "RmReadString"));
+    ReadFormula = reinterpret_cast<ReadFormulaFn>(GetProcAddress(module, "RmReadFormula"));
+    Get = reinterpret_cast<GetFn>(GetProcAddress(module, "RmGet"));
+    return ReadString && ReadFormula && Get;
+}
+
+struct Measure {
+    HWND skin = nullptr;
+    HWND source = nullptr;
+    HTHUMBNAIL thumb = nullptr;
+    bool show = false, zoom = false;
+    int x = 0, y = 0, size = 0;
+    std::wstring sourceTitle;
+    RECT dest{}, crop{};
+};
+
+// Looks at other windows in their real pixels, whatever Rainmeter's own mode.
+struct PixelScope {
+    DPI_AWARENESS_CONTEXT before;
+    PixelScope() : before(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {}
+    ~PixelScope() { if (before) SetThreadDpiAwarenessContext(before); }
+};
+
+bool IsBrowser(HWND window) {
+    DWORD id = 0;
+    GetWindowThreadProcessId(window, &id);
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (!process) return false;
+    wchar_t path[MAX_PATH];
+    DWORD length = MAX_PATH;
+    bool found = false;
+    if (QueryFullProcessImageNameW(process, 0, path, &length)) {
+        const wchar_t* name = wcsrchr(path, L'\\');
+        name = name ? name + 1 : path;
+        for (const wchar_t* browser : {L"chrome.exe", L"msedge.exe", L"brave.exe", L"firefox.exe"})
+            found = found || _wcsicmp(name, browser) == 0;
+    }
+    CloseHandle(process);
+    return found;
+}
+
+struct Search { const std::wstring* wanted; HWND found; };
+
+BOOL CALLBACK Match(HWND window, LPARAM parameter) {
+    Search* search = reinterpret_cast<Search*>(parameter);
+    if (!IsWindowVisible(window)) return TRUE;
+    wchar_t title[256];
+    int length = GetWindowTextW(window, title, 256);
+    if (length <= 0) return TRUE;
+    if (!search->wanted->empty()) {
+        if (_wcsicmp(title, search->wanted->c_str()) != 0) return TRUE;
+    } else {
+        // "Picture in picture" or "Picture-in-picture" (English browsers).
+        for (int i = 0; i < length; ++i) if (title[i] == L'-') title[i] = L' ';
+        if (_wcsicmp(title, L"picture in picture") != 0 || !IsBrowser(window)) return TRUE;
+    }
+    search->found = window;
+    return FALSE;
+}
+
+void Drop(Measure* m) {
+    if (m->thumb) DwmUnregisterThumbnail(m->thumb);
+    m->thumb = nullptr;
+    SetRectEmpty(&m->dest);
+    SetRectEmpty(&m->crop);
+}
+
+bool Apply(Measure* m) {
+    if (!m->show || m->size < 64 || !m->skin) { Drop(m); return false; }
+    PixelScope pixels;
+    if (m->source && !(IsWindow(m->source) && IsWindowVisible(m->source))) { Drop(m); m->source = nullptr; }
+    if (!m->source) {
+        Search search{&m->sourceTitle, nullptr};
+        EnumWindows(Match, reinterpret_cast<LPARAM>(&search));
+        m->source = search.found;
+        if (!m->source) { Drop(m); return false; }
+    }
+    if (!m->thumb && FAILED(DwmRegisterThumbnail(m->skin, m->source, &m->thumb))) { m->thumb = nullptr; return false; }
+
+    RECT client{};
+    GetClientRect(m->source, &client);
+    const int cw = client.right, ch = client.bottom;
+    if (cw <= 0 || ch <= 0) return m->dest.right > m->dest.left;
+
+    // One pixel in from the cover's edge, so its frame stays visible.
+    const int inner = m->size - 2;
+    RECT crop{0, 0, cw, ch};
+    int w = inner, h = MulDiv(inner, ch, cw);
+    if (h > inner) { h = inner; w = MulDiv(inner, cw, ch); }
+    if (m->zoom) {
+        const int edge = cw < ch ? cw : ch;
+        crop = {(cw - edge) / 2, (ch - edge) / 2, (cw + edge) / 2, (ch + edge) / 2};
+        w = h = inner;
+    }
+    const int left = m->x + (m->size - w) / 2, top = m->y + (m->size - h) / 2;
+    const RECT dest{left, top, left + w, top + h};
+    if (!EqualRect(&dest, &m->dest) || !EqualRect(&crop, &m->crop)) {
+        DWM_THUMBNAIL_PROPERTIES p{};
+        p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | DWM_TNP_VISIBLE | DWM_TNP_SOURCECLIENTAREAONLY;
+        p.rcDestination = dest;
+        p.rcSource = crop;
+        p.opacity = 255;
+        p.fVisible = TRUE;
+        p.fSourceClientAreaOnly = TRUE;
+        if (FAILED(DwmUpdateThumbnailProperties(m->thumb, &p))) { Drop(m); return false; }
+        m->dest = dest;
+        m->crop = crop;
+    }
+    return true;
+}
+
+}  // namespace
+
+extern "C" __declspec(dllexport) void Initialize(void** data, void* rm) {
+    Measure* m = new Measure();
+    *data = m;
+    if (LoadRainmeter()) m->skin = static_cast<HWND>(Get(rm, kSkinWindowHandle));
+}
+
+extern "C" __declspec(dllexport) void Reload(void* data, void* rm, double* maxValue) {
+    Measure* m = static_cast<Measure*>(data);
+    if (!ReadFormula) return;
+    m->show = ReadFormula(rm, L"Show", 0) == 1;
+    m->zoom = ReadFormula(rm, L"Zoom", 0) == 1;
+    m->x = static_cast<int>(ReadFormula(rm, L"X", 0) + 0.5);
+    m->y = static_cast<int>(ReadFormula(rm, L"Y", 0) + 0.5);
+    m->size = static_cast<int>(ReadFormula(rm, L"Size", 0) + 0.5);
+    const std::wstring title = ReadString(rm, L"SourceTitle", L"", TRUE);
+    if (title != m->sourceTitle) { Drop(m); m->source = nullptr; m->sourceTitle = title; }
+    if (maxValue) *maxValue = 1;
+}
+
+extern "C" __declspec(dllexport) double Update(void* data) {
+    return Apply(static_cast<Measure*>(data)) ? 1.0 : 0.0;
+}
+
+extern "C" __declspec(dllexport) void Finalize(void* data) {
+    Measure* m = static_cast<Measure*>(data);
+    Drop(m);
+    delete m;
+}

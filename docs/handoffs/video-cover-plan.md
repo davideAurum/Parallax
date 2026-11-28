@@ -198,6 +198,28 @@ the state file and the following. PiP is still required. Not started.
 4. **Behaviour and shipping**, as stages 4 and 5 above, plus 32- and 64-bit DLLs
    in `packaging/Plugins` and the user's approval to bundle them (`AGENTS.md`).
 
+### Steps 1 and 2 done: it works from inside Rainmeter
+
+The user installed Visual Studio Build Tools 2026 (18.12.1, MSVC 14.52, Windows
+SDK 10.0.26100). The SDK files were **not** needed: the plugin looks its three
+Rainmeter functions up in the running `Rainmeter.dll`. Trial code:
+`tools/trials/video-cover/plugin/` (`Build.ps1`, x64, builds cleanly at `/W4`).
+
+`Test-Plugin.ps1`, in a separate Rainmeter 4.5.28 with its own settings folder
+(the installed one was left running and untouched), with an animated stand-in
+window:
+
+| Check | Result |
+| --- | --- |
+| Draws on the skin's own window, across repaints | Pass (changed 8 of 8 looks). |
+| Moves with the window | Pass: already there 50 ms after a programmatic move. |
+| Keeps updating at the new place | Pass (8 of 8). |
+| Source window closes | Picture removed. |
+| Rainmeter afterwards | Still running. |
+
+Not covered: a drag by hand, Chrome's PiP window, transparency, a scaled
+display, refresh and unload, 32-bit.
+
 Known limits to expect: the thumbnail is drawn over the skin's content, so the
 plugin cannot round its corners (zoomed pictures may need to be inset), and the
 skin's transparency and fading have to be matched by hand.

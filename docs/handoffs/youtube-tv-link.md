@@ -119,13 +119,16 @@ were checked with local Cast status, not by the HTTP answer.
 
 ## Not verified
 
+- **Mixes, which matter most:** the user listens to them more than anything else
+  and they must be covered (goal log `youtube-playback-20`). No Mix appears in
+  any trial log. Untested: whether a Mix can be started on the TV or a cast, and
+  what is reported while one plays (id list, current index, up next).
 - Speaker or display: **skipped by the user's decision**; speakers are untested.
   Discovery found only the TV.
 - Any command to the TV's own app (route A).
-- Starting a playlist without a video id; private playlists; Mixes; shuffle and
-  loop; playlist order past three videos; queue edits from a phone.
-- The TV app's up next for the user's own playlists and Mixes, and with autoplay
-  off.
+- Starting a playlist without a video id; private playlists; shuffle and loop;
+  playlist order past three videos; queue edits from a phone.
+- The TV app's up next for the user's own playlists, and with autoplay off.
 - Whether the cast-session screen id and token survive stopping and restarting a
   cast, or a TV restart.
 - Token refresh, and how long the TV-code pairing lasts, over days.
@@ -147,6 +150,10 @@ were checked with local Cast status, not by the HTTP answer.
 for the TV's own app. For a Chrome cast it has to say up next is unavailable.
 The goal's primary endpoint names a cast from Chrome, so its wording needs to
 allow for that.
+
+**The go does not cover Mixes.** Every "yes" above comes from other queues. Test
+a Mix on routes A and C before stage 2 relies on it: starting one (with the Mix
+address and a video id) and watching what is reported as it plays.
 
 Needs the user before stage 2 ships anything:
 

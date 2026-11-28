@@ -375,7 +375,8 @@ or Edge's form). The title is checked on every update and by the follower thread
 which does not read the page otherwise, so another tab is not mirrored (up to one
 update may pass; with Title animation off an update is 1 s). Order: PiP, app,
 browser tab. `Test-Plugin.ps1` 14 of 14, including the title changing and
-returning. **Untried on a real tab.** Also untried: Edge, non-English title
+returning. The user then confirmed a real Chrome tab shows on the cover;
+switching away to another tab has not been reported. Also untried: Edge, non-English title
 formats, and the cost of Chrome accessibility with large pages.
 
 **Dragging the source window (user report, 2026-11-28):** the cover showed

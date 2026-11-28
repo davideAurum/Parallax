@@ -43,3 +43,14 @@ Write down what happened, not titles or device names.
     key is the agreed fallback, built only if needed).
 11. Pause from the card while casting: does the TV pause, and does the card show
     paused within about 20 s?
+
+## While casting, and the spectrum drawer
+
+12. During the cast (step 9), open the queue drawer: it says *Up next is not
+    available while casting* once the tab is seen moving. Note how long that took,
+    and what it said before (a cast is not detectable until then).
+13. Open the spectrum drawer during the cast with nothing else playing here: it
+    says *Audio is on the TV* instead of *Idle - quiet*. Pause the cast: note when
+    it returns to *Idle - quiet* (a paused cast reads as a paused tab).
+14. With the card showing the TV (not a cast), the spectrum drawer also says
+    *Audio is on the TV*; play something on this PC and the bars return.

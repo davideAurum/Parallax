@@ -40,7 +40,10 @@ path, never inside a skin folder):
   public thumbnail host (`i.ytimg.com/vi/<id>/mqdefault.jpg`), JPEG-checked, at
   most 256 KB, written to the slot not shown so a reader never sees half a file.
   Only the current video's; removed by Forget, Stop and a clean worker end.
-- `enabled.intent`, `stop.request`, `launch.id`: worker lifecycle.
+- `enabled.intent`, `stop.request`, `launch.id`: worker lifecycle. `worker.stamp`,
+  `upgrade.marker`: which code a running worker is from ([Updates](#updates)).
+- `cast.intent`, `cast.dpapi`, `cast.status`: casts ([Casts](#casts-opt-in-stage-3-lane-tv-cast-link)): the switch,
+  the sealed cast key, the state Connections shows.
 - `events.log` (and `events.old.log`): only with diagnostics switched on. Event
   and field names, state numbers, list lengths and HTTP statuses; no ids,
   titles, tokens or addresses.
@@ -67,7 +70,8 @@ ASCII lines, `key=value`, in this order: `state`, `observed`, `valid_until`,
 then `title1`..`titleN` (N = count, at most 20). `current_channel` (hex, from
 oEmbed's author name) and `cover` (`1`, `2` or empty: the thumbnail slot) were
 added in stage 3; the reader also takes a snapshot without them, from a worker
-started before an update.
+started before an update. `source` (`tv` or `cast` while ready, else empty) follows
+`cover` since the cast lane; a snapshot without it is the TV's own app.
 
 - `state`: `not_paired`, `connecting`, `ready`, `no_screen` (the TV's YouTube app
   is not in the session: off or closed), `offline`, `pair_again`, `error`,
@@ -108,6 +112,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\TvProvider.ps1 -Comman
 - `Send -Action refresh|pause|play|next` or `-Action jump -Row n -Observed t`:
   hands one request to the running worker; no network of its own.
 - `Status`: states and counts only.
+- `CastOn`, `CastOff`, `CastForget`: the Casts switch ([below](#casts-opt-in-stage-3-lane-tv-cast-link)).
 
 The worker binds a session (renewing a refused token once, then asking to pair
 again), asks what is playing (`getNowPlaying`, which changes nothing), and keeps
@@ -121,6 +126,70 @@ launches a process to poll.
 
 A jump sends `setPlaylist` with the clicked video, its index in the TV's list,
 and the list id when known, otherwise the id list itself. In the live gate (2026-11-27, one TV, a Mix) the TV obeyed and the list kept its order after the jump.
+
+
+## Casts (opt-in, stage 3, lane tv-cast-link)
+
+A cast from Chrome plays on the TV under a different screen from the one paired by
+code, and the casting tab goes stale (live try, 2026-11-27). With **Connections >
+Casts > Turn on** (`-Command CastOn`) the worker also follows a cast directly on
+the TV. Off by default: nothing below runs, is sent or is stored before that.
+
+- **Finding the TV.** mDNS (`_googlecast._tcp.local`, one question per private
+  IPv4 network, answers collected for 3 s without blocking the worker); again
+  after 30 s, 60 s, 120 s, then every 5 min while none is found, and every 15 min
+  when nothing is followed. Only private (10/8, 172.16/12, 192.168/16) and
+  link-local (169.254/16) addresses are ever connected to. At most 4 devices.
+- **Which device.** The one whose Cast name equals the TV-code pairing's name, if
+  exactly one does; otherwise the single device running YouTube. Two or more
+  running YouTube: state `several`, none followed, no key asked.
+- **The Cast channel** (`Open-CastLink`, TLS on the device's port, normally 8009):
+  one long-lived connection per device, a PING after 5 s of silence, PONG to the
+  device's PING, receiver status every 20 s, media status every 5 s while
+  following (and whatever the device pushes). Only `CONNECT`, `GET_STATUS`,
+  `PING`, `PONG` and `getMdxSessionStatus` can be sent (`Send-CastJson` refuses
+  anything else): nothing launches an app, plays, pauses or changes the volume
+  over Cast.
+- **Certificate risk.** Cast devices present a self-signed certificate. The
+  worker accepts the device's certificate for that one `SslStream` only (never
+  `ServicePointManager`, so every HTTPS request to YouTube keeps its full checks).
+  The channel is encrypted but the device is not authenticated: another device
+  on the home network that answers mDNS as a Cast device could read the few
+  messages above and report a false status or screen id. It would get no
+  credential (none is ever sent to a device); at worst the card shows its false
+  status and play/pause/next go to the screen it named.
+- **The cast key.** Once per cast session the worker asks the running YouTube cast
+  app for its screen id (`getMdxSessionStatus`). The same screen as the TV-code
+  pairing means the TV's own app (state `tv_app`), left to the TV session. A new
+  screen is stored sealed (`cast.dpapi`, own DPAPI entropy); its Lounge token is
+  asked of YouTube (`get_lounge_token_batch`) only at the first command.
+- **Commands.** While the snapshot shows the cast, `pause`, `play` and `next` from
+  `tv.request` bind a Lounge session with the cast key, send the command once and
+  leave (the route obeyed live in stage 1). A refused key is asked for again from
+  the cast app; the command is not resent. `jump` says `queue_changed`, `refresh`
+  asks the TV for its media status.
+- **Snapshot.** `source=cast`, `upnext=unknown`, no rows; title and channel from the
+  TV's media status (oEmbed only when missing), the thumbnail as for the TV app.
+  When the cast ends, the snapshot shows the TV session again at once.
+- **Switch and Forget.** `CastOn` saves `cast.intent`, sets the worker's intent and
+  starts it (lifting a Stop); a running worker picks the switch up within 2 s.
+  `CastOff` clears it (and stops the worker if no TV is paired by code).
+  `CastForget` does the same and removes `cast.intent`, `cast.dpapi` and
+  `cast.status`; the TV's `Forget` removes them too. Switched off, the worker
+  closes every Cast channel and drops the key from memory.
+- **cast.status** (`PARALLAX_TV_CASTSTATE_V1|<state>|<valid_until>`) for Connections:
+  `off`, `searching`, `no_device`, `several`, `waiting`, `following`, `tv_app`,
+  `no_key`, `error`. Fixed words only.
+
+## Updates
+
+A worker writes `worker.stamp`, a hash of its four code files, when it starts.
+`Resume` (Media's player loading) compares a running worker's stamp with the files
+on disk; a different stamp, or none (a worker from before stamps), stops that worker
+(a temporary stop barrier, cleared again) and starts one from the new code. It does
+this once per code stamp (`upgrade.marker`), so it never loops, and only when the
+user's switch is on and Stop was not pressed. `Start` leaves a running worker alone.
+A restarted worker runs without `-Diagnostics`.
 
 ## In Media's drawer
 
@@ -165,8 +234,12 @@ From this folder, with Windows PowerShell 5.1 as a normal user:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCore.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvWorker.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvLua.ps1      # drawer, Connections TV controller, resume; needs an installed Rainmeter, runs its own isolated instance
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvUpgrade.ps1  # restart after an update
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastCore.ps1 # cast core against a TLS stand-in device
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastWorker.ps1 # following a cast
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastLua.ps1  # reader cast rule, Connections' Casts row; isolated Rainmeter
 ```
 
-All data is made up; HTTP goes only to a stand-in on 127.0.0.1. The tests do not
+All data is made up; HTTP and the Cast channel go only to stand-ins on 127.0.0.1, and discovery returns the stand-ins (no mDNS packet is sent). The tests do not
 show that the real API behaves the same: the live gate script is
 `tools/trials/youtube/tv-queue/Gate-TvQueue.ps1`.

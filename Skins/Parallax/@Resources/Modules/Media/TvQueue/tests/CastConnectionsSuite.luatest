@@ -1,0 +1,130 @@
+-- Developer-only synthetic checks of Connections' Casts row (CastConnections.lua)
+-- against a mocked skin, clock, environment and file system; nothing real is
+-- read, started or changed.
+local Suite = {}
+
+function Suite.run(sourcePath)
+    local passed, cases = 0, {}
+    local function check(condition, message) assert(condition, message); passed = passed + 1 end
+    local function equal(actual, expected, message)
+        check(actual == expected, (message or 'value') .. ': expected ' .. tostring(expected) .. ', got ' .. tostring(actual))
+    end
+    local function scenario(name, body)
+        local before = passed
+        local ok, message = pcall(body)
+        assert(ok, name .. ': ' .. tostring(message))
+        cases[#cases + 1] = name .. ': ' .. (passed - before) .. ' assertions'
+    end
+    local ROOT = 'C:\\Users\\Synthetic\\AppData\\Local\\Parallax\\Media\\YouTube\\'
+    local INTENT, KEY, STATUS = ROOT .. 'cast.intent', ROOT .. 'cast.dpapi', ROOT .. 'cast.status'
+    local TARGETS = { MeterCastState = true, MeterCastDetail = true, MeterCastSwitch = true, MeterCastForget = true }
+    local ON, OFF = 'PARALLAX_TV_CAST_V1|1\n', 'PARALLAX_TV_CAST_V1|0\n'
+    local function status(state, valid) return 'PARALLAX_TV_CASTSTATE_V1|' .. state .. '|' .. valid .. '\n' end
+    local function fixture(files, options)
+        options = options or {}
+        local f = { files = files or {}, text = {}, color = {}, shown = {}, runs = 0, params = {}, time = 100000 }
+        local skin = {}
+        function skin:GetMeasure(name) equal(name, 'MeasureTvControl', 'only the command host is looked up'); return {} end
+        function skin:Bang(bang, ...)
+            local a = { ... }
+            if bang == '!SetOption' then
+                if a[1] == 'MeasureTvControl' then
+                    equal(a[2], 'Parameter', 'only the command line is set')
+                    local command = a[3]:match('^%-NoLogo %-NoProfile %-NonInteractive %-WindowStyle Hidden %-ExecutionPolicy Bypass %-File "TvProvider%.ps1" %-Command "(%a+)" %-Quiet$')
+                    check(command == 'CastOn' or command == 'CastOff' or command == 'CastForget', 'one of three fixed command lines: ' .. tostring(a[3]))
+                    f.params[#f.params + 1] = command
+                else
+                    check(TARGETS[a[1]], 'unexpected target ' .. tostring(a[1]))
+                    check(not a[3]:find('[%[%]"%%\r\n]'), 'fixed text only')
+                    if a[2] == 'Text' then f.text[a[1]] = a[3] else equal(a[2], 'FontColor'); f.color[a[1]] = a[3] end
+                end
+            elseif bang == '!ShowMeter' or bang == '!HideMeter' then
+                check(a[1] == 'MeterCastSwitch' or a[1] == 'MeterCastForget', 'only the buttons come and go')
+                f.shown[a[1]] = bang == '!ShowMeter'
+            elseif bang == '!UpdateMeasure' then equal(a[1], 'MeasureTvControl')
+            elseif bang == '!CommandMeasure' then check(a[1] == 'MeasureTvControl' and a[2] == 'Run', 'only the host runs'); f.runs = f.runs + 1
+            elseif bang == '!UpdateMeterGroup' then equal(a[1], 'CastConnectionsData')
+            elseif bang == '!Redraw' then
+            else error('unexpected bang ' .. tostring(bang)) end
+        end
+        local function open(name, mode)
+            equal(mode, 'rb', 'never opened for writing')
+            check(name == INTENT or name == KEY or name == STATUS, 'only the cast files: ' .. tostring(name))
+            local content = f.files[name]
+            if content == nil then return nil, name .. ': No such file or directory', 2 end
+            return { read = function(_, count)
+                check(name ~= KEY, 'the cast key is never read')
+                check(count <= 64, 'small reads only')
+                return content:sub(1, count)
+            end, close = function() return true end }
+        end
+        local env = setmetatable({ SKIN = skin, io = { open = open }, os = { time = function() return f.time end,
+            getenv = function(key) equal(key, 'LOCALAPPDATA'); if options.noLocal then return nil end; return 'C:\\Users\\Synthetic\\AppData\\Local' end } },
+            { __index = _G })
+        local chunk = assert(loadfile(sourcePath))
+        setfenv(chunk, env)
+        chunk()
+        f.env = env
+        env.Initialize()
+        env.Update()
+        return f
+    end
+
+    scenario('off by default', function()
+        local f = fixture({})
+        equal(f.text.MeterCastState, 'Off'); equal(f.text.MeterCastSwitch, 'Turn on')
+        equal(f.shown.MeterCastSwitch, true, 'the switch is visible'); equal(f.shown.MeterCastForget, false, 'nothing stored: no Forget')
+        equal(f.runs, 0, 'nothing runs by itself')
+        local none = fixture({}, { noLocal = true })
+        equal(none.text.MeterCastState, 'Unknown'); equal(none.shown.MeterCastSwitch, false)
+        equal(none.env.Switch(), false, 'no folder: nothing to turn on')
+    end)
+
+    scenario('turning on and off', function()
+        local f = fixture({})
+        check(f.env.Switch(), 'Turn on runs')
+        equal(f.params[1], 'CastOn'); equal(f.runs, 1); equal(f.text.MeterCastDetail, 'Turning casts on...')
+        equal(f.env.Switch(), false, 'a second click while busy runs nothing'); equal(f.runs, 1)
+        f.env.CommandFinished()
+        f.files[INTENT] = ON; f.files[STATUS] = status('searching', 100150)
+        f.env.Update()
+        equal(f.text.MeterCastState, 'Looking'); equal(f.text.MeterCastSwitch, 'Turn off'); equal(f.shown.MeterCastForget, true)
+        check(f.env.Switch()); equal(f.params[2], 'CastOff', 'on and running: Turn off')
+    end)
+
+    scenario('honest states', function()
+        local want = { following = { 'Following', '#GoodColor#' }, waiting = { 'On', '#GoodColor#' }, searching = { 'Looking', '#MutedColor#' },
+            no_device = { 'No TV found', '#MutedColor#' }, several = { 'Several casts', '#WarningColor#' }, tv_app = { 'TV app', '#MutedColor#' },
+            no_key = { 'No cast key', '#WarningColor#' }, error = { 'Unavailable', '#WarningColor#' } }
+        for state, expected in pairs(want) do
+            local f = fixture({ [INTENT] = ON, [STATUS] = status(state, 100150) })
+            equal(f.text.MeterCastState, expected[1], state); equal(f.color.MeterCastState, expected[2], state .. ' tone')
+            equal(f.text.MeterCastSwitch, 'Turn off', state)
+            f.time = 100200
+            f.env.Update()
+            equal(f.text.MeterCastState, 'On, not running', state .. ' past valid_until: the worker is gone')
+            equal(f.text.MeterCastSwitch, 'Start', 'and Start runs it again')
+            check(f.env.Switch()); equal(f.params[1], 'CastOn')
+        end
+        local f = fixture({ [INTENT] = ON, [STATUS] = 'PARALLAX_TV_CASTSTATE_V1|Living Room|100150\n' })
+        equal(f.text.MeterCastState, 'On, not running', 'an unreadable state is not shown')
+        f = fixture({ [INTENT] = OFF, [STATUS] = status('following', 100150) })
+        equal(f.text.MeterCastState, 'Off', 'the switch off wins over a stale state'); equal(f.shown.MeterCastForget, true, 'a switch file is something to forget')
+    end)
+
+    scenario('Forget asks first', function()
+        local f = fixture({ [INTENT] = ON, [KEY] = 'sealed', [STATUS] = status('following', 100150) })
+        equal(f.env.Forget(), false, 'the first click only asks')
+        equal(f.text.MeterCastForget, 'Forget?'); equal(f.text.MeterCastDetail, 'Click Forget again to remove the cast key.')
+        check(f.env.Forget(), 'the second click acts'); equal(f.params[1], 'CastForget')
+        local g = fixture({ [KEY] = 'sealed' })
+        equal(g.shown.MeterCastForget, true, 'a key alone shows Forget')
+        g.env.Forget(); g.time = g.time + 9; g.env.Update()
+        equal(g.text.MeterCastForget, 'Forget', 'the question times out')
+        local h = fixture({})
+        equal(h.env.Forget(), false, 'nothing stored: Forget does nothing'); equal(h.runs, 0)
+    end)
+    return passed, cases
+end
+
+return Suite

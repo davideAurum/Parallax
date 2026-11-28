@@ -84,6 +84,13 @@ The worker held Rainmeter's real owner lease; a script watched it from outside.
 
 The panel was not dragged and PiP was not closed.
 
+Follow-up the same evening, read-only: the user said the video was playing. The
+PiP window itself (786x442, in front) then changed in **0 of 57** looks over
+30 s, while Windows reported Chrome as Playing a video about 1 h 56 min long.
+So the source was not moving at that later time, which points to a still or
+rarely changing picture rather than a fault in the worker. This is not proof for
+the earlier minute: the PiP window was not measured alongside the cover.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

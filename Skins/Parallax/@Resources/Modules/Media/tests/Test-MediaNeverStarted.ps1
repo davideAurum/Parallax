@@ -105,6 +105,7 @@ function Invoke-Layout([string]$ColumnCount) {
     $sourceSnapshot = Join-Path $dataRoot 'Source\source.snapshot'
     $queueSnapshot = Join-Path $dataRoot 'Spotify\queue.snapshot'
     Write-TestFile (Join-Path $parallax '@Resources\Modules\Media\ProviderControlFixture.lua') "function Update() return 1 end`nfunction Run() end`n"
+    foreach($stub in 'VideoCover\VideoCover1.inc','VideoPreview\VideoPreview1.inc') { [IO.File]::WriteAllText((Join-Path $parallax ('@Resources\Modules\Media\' + $stub)), "; Fixture: off.`n") }
     Write-TestFile (Join-Path $parallax '@Resources\Modules\Media\AlbumColors1.inc') "; Fixture: album colors off (no plugin in fixtures).`n"
     foreach ($entryFile in Get-ChildItem -LiteralPath $parallax -Recurse -File | Where-Object { $_.Extension -in @('.ini', '.inc') }) {
         $text = [IO.File]::ReadAllText($entryFile.FullName); $updated = $text

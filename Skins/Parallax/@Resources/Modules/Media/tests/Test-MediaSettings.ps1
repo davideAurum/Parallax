@@ -183,6 +183,7 @@ function Install-RunCommandFixtures([string]$CaseRoot) {
     # Album colors load the bundled Chameleon plugin; the visual fixtures keep
     # the theme instead (its colour rules have their own suite), so the guard
     # below can keep rejecting every Plugin= line.
+    foreach($stub in 'VideoCover\VideoCover1.inc','VideoPreview\VideoPreview1.inc') { [IO.File]::WriteAllText((Join-Path $CaseRoot ('@Resources\Modules\Media\' + $stub)), "; Fixture: off.`n") }
     $albumColors=Join-Path $CaseRoot '@Resources\Modules\Media\AlbumColors1.inc'
     if (Test-Path -LiteralPath $albumColors) { Write-TestFile $albumColors "; Fixture: album colors off (no plugin in UI fixtures).`n" }
     # Lifecycle.inc's resume hosts are inert, but are replaced too so the

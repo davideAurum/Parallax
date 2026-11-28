@@ -642,9 +642,534 @@ function Close-TvPoll {
     }
 }
 
+# ------------------------------------------------------------------ Cast (local network)
+# Casts from Chrome (opt-in; goal youtube-playback, stage 3). The TV is found on
+# the home network by mDNS and read over the Google Cast v2 channel (TLS, port
+# 8009). Only CONNECT, GET_STATUS, PING, PONG and, to a YouTube app that is
+# already running, getMdxSessionStatus are ever sent: Send-CastJson refuses
+# anything else, so nothing here launches an app, plays, pauses or changes the
+# volume. Play, pause and next go through the Lounge API with the cast key (the
+# cast app's screen id and its token), the route tried live in stage 1 (C).
+# Written for Parallax from docs/handoffs/youtube-tv-link.md and the sources in
+# tools/trials/youtube/tv-link/README.md (read for message names only); the
+# trial's code is not shipped. Nothing here runs until the worker calls it.
+
+$script:CastNsConnection = 'urn:x-cast:com.google.cast.tp.connection'
+$script:CastNsHeartbeat = 'urn:x-cast:com.google.cast.tp.heartbeat'
+$script:CastNsReceiver = 'urn:x-cast:com.google.cast.receiver'
+$script:CastNsMedia = 'urn:x-cast:com.google.cast.media'
+$script:CastNsYouTube = 'urn:x-cast:com.google.youtube.mdx'
+$script:CastYouTubeApp = '233637DE'
+$script:CastService = '_googlecast._tcp.local'
+# The only message types this suite sends to a Cast device.
+$script:CastTypes = @('CONNECT', 'GET_STATUS', 'PING', 'PONG', 'getMdxSessionStatus')
+$script:CastFrameLimit = 65536
+$script:CastDiscoveryMs = 3000
+# Keep-alive: a PING after this much silence from us; a device silent this
+# long is gone.
+$script:CastPingMs = 5000
+$script:CastQuietMs = 30000
+# Test-only (Set-CastForTest): fixed devices on 127.0.0.1 instead of mDNS.
+$script:CastTestDevices = $null
+$script:CastAllowLoopback = $false
+
+function Set-CastForTest {
+    # Test-only: discovery returns these devices instead of asking the network,
+    # and 127.0.0.1 counts as a device address. Every device must be on
+    # 127.0.0.1. Nothing in the shipped skin calls this.
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Devices)
+    foreach ($device in $Devices) { if ([string]$device.Address -cne '127.0.0.1') { throw 'Test Cast devices must be on 127.0.0.1.' } }
+    $script:CastTestDevices = [object[]]@($Devices)
+    $script:CastAllowLoopback = $true
+}
+
+function Test-CastAddress {
+    # A private (10/8, 172.16/12, 192.168/16) or link-local (169.254/16) IPv4
+    # address. Nothing else is ever connected to.
+    param([AllowNull()][object]$Address)
+    if ($Address -isnot [string] -or $Address -cnotmatch '\A[0-9]{1,3}(?:\.[0-9]{1,3}){3}\z') { return $false }
+    $parts = [int[]]$Address.Split('.')
+    foreach ($part in $parts) { if ($part -gt 255) { return $false } }
+    if ($script:CastAllowLoopback -and $Address -ceq '127.0.0.1') { return $true }
+    if ($parts[0] -eq 10) { return $true }
+    if ($parts[0] -eq 172 -and $parts[1] -ge 16 -and $parts[1] -le 31) { return $true }
+    if ($parts[0] -eq 192 -and $parts[1] -eq 168) { return $true }
+    if ($parts[0] -eq 169 -and $parts[1] -eq 254) { return $true }
+    return $false
+}
+
+# ---------------------------------------------------------- mDNS (RFC 6762/6763)
+
+function New-CastMdnsQuery {
+    # One question: PTR records of the Cast service, unicast answer preferred.
+    $bytes = [Collections.Generic.List[byte]]::new()
+    foreach ($value in 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0) { $bytes.Add([byte]$value) }
+    foreach ($label in $script:CastService.Split('.')) {
+        $text = [Text.Encoding]::ASCII.GetBytes($label)
+        $bytes.Add([byte]$text.Length)
+        $bytes.AddRange([byte[]]$text)
+    }
+    foreach ($value in 0, 0, 12, 0x80, 1) { $bytes.Add([byte]$value) }
+    return ,$bytes.ToArray()
+}
+
+function Read-CastU16 { param([byte[]]$Data, [int]$At); if ($At + 1 -ge $Data.Length) { throw 'DNS field runs past the packet.' }; return ([int]$Data[$At] * 256) + [int]$Data[$At + 1] }
+
+function Read-CastDnsName {
+    param([Parameter(Mandatory)][byte[]]$Data, [int]$At)
+    $labels = [Collections.Generic.List[string]]::new()
+    $position = $At
+    $next = -1
+    $jumps = 0
+    while ($true) {
+        if ($position -ge $Data.Length) { throw 'DNS name runs past the packet.' }
+        $length = [int]$Data[$position]
+        if ($length -eq 0) { $position++; break }
+        if (($length -band 0xC0) -eq 0xC0) {
+            if ($position + 1 -ge $Data.Length) { throw 'DNS name runs past the packet.' }
+            if ($next -lt 0) { $next = $position + 2 }
+            $position = (($length -band 0x3F) * 256) + [int]$Data[$position + 1]
+            $jumps++
+            if ($jumps -gt 16) { throw 'DNS name loops.' }
+            continue
+        }
+        if (($length -band 0xC0) -ne 0 -or $position + 1 + $length -gt $Data.Length -or $labels.Count -ge 32) { throw 'Bad DNS label.' }
+        $labels.Add([Text.Encoding]::UTF8.GetString($Data, $position + 1, $length))
+        $position += 1 + $length
+    }
+    if ($next -lt 0) { $next = $position }
+    return [pscustomobject]@{ Name = ($labels -join '.'); Next = $next }
+}
+
+function Read-CastMdnsRecords {
+    # The PTR, SRV, TXT and A records of one answer. Throws on a broken packet.
+    param([Parameter(Mandatory)][byte[]]$Data)
+    if ($Data.Length -lt 12) { return }
+    $questions = Read-CastU16 $Data 4
+    $total = (Read-CastU16 $Data 6) + (Read-CastU16 $Data 8) + (Read-CastU16 $Data 10)
+    if ($questions -gt 16 -or $total -gt 128) { throw 'Too many DNS records.' }
+    $at = 12
+    for ($i = 0; $i -lt $questions; $i++) { $at = (Read-CastDnsName $Data $at).Next + 4 }
+    for ($i = 0; $i -lt $total; $i++) {
+        $owner = Read-CastDnsName $Data $at
+        $at = $owner.Next
+        $type = Read-CastU16 $Data $at
+        $length = Read-CastU16 $Data ($at + 8)
+        $start = $at + 10
+        $at = $start + $length
+        if ($at -gt $Data.Length) { throw 'DNS record runs past the packet.' }
+        switch ($type) {
+            12 { [pscustomobject]@{ Name = $owner.Name; Type = 'PTR'; Value = (Read-CastDnsName $Data $start).Name } }
+            33 { if ($length -ge 7) { [pscustomobject]@{ Name = $owner.Name; Type = 'SRV'; Value = [pscustomobject]@{ Port = (Read-CastU16 $Data ($start + 4)); Target = (Read-CastDnsName $Data ($start + 6)).Name } } } }
+            16 {
+                $entries = @{}
+                $cursor = $start
+                while ($cursor -lt $at) {
+                    $size = [int]$Data[$cursor]
+                    if ($cursor + 1 + $size -gt $at) { break }
+                    $text = [Text.Encoding]::UTF8.GetString($Data, $cursor + 1, $size)
+                    $equals = $text.IndexOf('=')
+                    if ($equals -gt 0) { $entries[$text.Substring(0, $equals).ToLowerInvariant()] = $text.Substring($equals + 1) }
+                    $cursor += 1 + $size
+                }
+                [pscustomobject]@{ Name = $owner.Name; Type = 'TXT'; Value = $entries }
+            }
+            1 { if ($length -eq 4) { [pscustomobject]@{ Name = $owner.Name; Type = 'A'; Value = ('{0}.{1}.{2}.{3}' -f $Data[$start], $Data[$start + 1], $Data[$start + 2], $Data[$start + 3]) } } }
+        }
+    }
+}
+
+function Get-CastDevicesFromRecords {
+    # Cast devices named in the records: Name (TXT fn), Id (TXT id), Address,
+    # Port. $From maps an instance to the address that answered for it. Only
+    # private or link-local addresses are kept.
+    param([object[]]$Records = @(), [hashtable]$From = @{})
+    $seen = @{}
+    $instances = @($Records | Where-Object { $_.Type -ceq 'PTR' -and $_.Name -eq $script:CastService } | ForEach-Object { [string]$_.Value } | Sort-Object -Unique)
+    foreach ($instance in $instances) {
+        $service = @($Records | Where-Object { $_.Type -ceq 'SRV' -and $_.Name -eq $instance }) | Select-Object -First 1
+        $text = @($Records | Where-Object { $_.Type -ceq 'TXT' -and $_.Name -eq $instance }) | Select-Object -First 1
+        $address = $null
+        $port = 8009
+        if ($service) {
+            if ($service.Value.Port -ge 1) { $port = [int]$service.Value.Port }
+            $host4 = @($Records | Where-Object { $_.Type -ceq 'A' -and $_.Name -eq $service.Value.Target }) | Select-Object -First 1
+            if ($host4) { $address = $host4.Value }
+        }
+        if (-not $address -and $From.ContainsKey($instance)) { $address = $From[$instance] }
+        $key = [string]$address + '|' + $port
+        if (-not (Test-CastAddress $address) -or $seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        $values = if ($text) { $text.Value } else { @{} }
+        $id = if ($values.ContainsKey('id') -and $values['id'] -cmatch '\A[A-Za-z0-9-]{1,64}\z') { [string]$values['id'] } else { '' }
+        [pscustomobject]@{ Name = (Limit-TvText $values['fn'] 200); Id = $id; Address = [string]$address; Port = $port }
+    }
+}
+
+function Start-CastDiscovery {
+    # Asks once for Cast devices on each private IPv4 network this PC is on and
+    # returns at once; Step-CastDiscovery collects the answers for about 3 s.
+    $now = Get-TvUnixMs
+    $discovery = [pscustomobject]@{ Clients = [Collections.Generic.List[object]]::new(); Records = [Collections.Generic.List[object]]::new(); From = @{}; Until = $now + $script:CastDiscoveryMs; Test = $null }
+    if ($null -ne $script:CastTestDevices) { $discovery.Test = $script:CastTestDevices; $discovery.Until = $now; return $discovery }
+    $query = [byte[]](New-CastMdnsQuery)
+    $group = [Net.IPEndPoint]::new([Net.IPAddress]::Parse('224.0.0.251'), 5353)
+    foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+        if ($adapter.OperationalStatus -ne 'Up' -or $adapter.NetworkInterfaceType -eq 'Loopback' -or -not $adapter.SupportsMulticast) { continue }
+        foreach ($unicast in $adapter.GetIPProperties().UnicastAddresses) {
+            if ($unicast.Address.AddressFamily -ne 'InterNetwork' -or -not (Test-CastAddress $unicast.Address.ToString())) { continue }
+            $client = $null
+            try {
+                $client = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new($unicast.Address, 0))
+                $null = $client.Send($query, $query.Length, $group)
+                $discovery.Clients.Add($client)
+                $client = $null
+            } catch {} finally { if ($null -ne $client) { $client.Close() } }
+        }
+    }
+    return $discovery
+}
+
+function Step-CastDiscovery {
+    # $null while answers may still come; then the devices found (an array,
+    # possibly empty), with the sockets closed.
+    param([Parameter(Mandatory)][object]$Discovery, [long]$NowMs = (Get-TvUnixMs))
+    if ($null -ne $Discovery.Test) { return ,[object[]]@($Discovery.Test | Where-Object { Test-CastAddress ([string]$_.Address) }) }
+    foreach ($client in $Discovery.Clients) {
+        try {
+            $count = 0
+            while ($client.Available -gt 0 -and $count -lt 64) {
+                $count++
+                $sender = [Net.IPEndPoint]::new([Net.IPAddress]::Any, 0)
+                $packet = $client.Receive([ref]$sender)
+                if ($packet.Length -gt 9000) { continue }
+                try {
+                    foreach ($record in @(Read-CastMdnsRecords $packet)) {
+                        if ($Discovery.Records.Count -lt 512) { $Discovery.Records.Add($record) }
+                        if ($record.Type -ceq 'PTR') { $Discovery.From[[string]$record.Value] = $sender.Address.ToString() }
+                    }
+                } catch {}
+            }
+        } catch {}
+    }
+    if ($NowMs -lt $Discovery.Until) { return $null }
+    Stop-CastDiscovery $Discovery
+    return ,[object[]]@(Get-CastDevicesFromRecords -Records $Discovery.Records.ToArray() -From $Discovery.From)
+}
+
+function Stop-CastDiscovery {
+    param([AllowNull()][object]$Discovery)
+    if ($null -eq $Discovery) { return }
+    foreach ($client in $Discovery.Clients) { try { $client.Close() } catch {} }
+    $Discovery.Clients.Clear()
+}
+
+# ---------------------------------------------------------- Cast messages
+# CastMessage (protobuf): 1 protocol version (0), 2 source, 3 destination,
+# 4 namespace, 5 payload type (0 = text), 6 UTF-8 payload. Each frame on the
+# wire is a 4-byte big-endian length and one message.
+
+function Add-CastVarint { param($Bytes, [long]$Value)
+    do {
+        $part = [int]($Value -band 0x7F)
+        $Value = $Value -shr 7
+        if ($Value -gt 0) { $part = $part -bor 0x80 }
+        $Bytes.Add([byte]$part)
+    } while ($Value -gt 0)
+}
+
+function Add-CastText { param($Bytes, [int]$Field, [string]$Text)
+    $utf8 = [byte[]]$script:Utf8.GetBytes($Text)
+    Add-CastVarint $Bytes (($Field * 8) + 2)
+    Add-CastVarint $Bytes $utf8.Length
+    $Bytes.AddRange($utf8)
+}
+
+function ConvertTo-CastMessage {
+    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination, [Parameter(Mandatory)][string]$Namespace, [Parameter(Mandatory)][string]$Payload)
+    $bytes = [Collections.Generic.List[byte]]::new()
+    Add-CastVarint $bytes 8; Add-CastVarint $bytes 0
+    Add-CastText $bytes 2 $Source
+    Add-CastText $bytes 3 $Destination
+    Add-CastText $bytes 4 $Namespace
+    Add-CastVarint $bytes 40; Add-CastVarint $bytes 0
+    Add-CastText $bytes 6 $Payload
+    return ,$bytes.ToArray()
+}
+
+function Read-CastVarint { param([byte[]]$Data, [ref]$At)
+    $value = [long]0
+    $shift = 0
+    while ($true) {
+        if ($At.Value -ge $Data.Length -or $shift -gt 56) { throw 'Bad Cast varint.' }
+        $part = [int]$Data[$At.Value]
+        $At.Value++
+        $value = $value -bor ([long]($part -band 0x7F) -shl $shift)
+        if (($part -band 0x80) -eq 0) { return $value }
+        $shift += 7
+    }
+}
+
+function ConvertFrom-CastMessage {
+    # Source, Destination, Namespace and Payload (text) of one message. Binary
+    # payloads and unknown fields are skipped; a broken message throws.
+    param([Parameter(Mandatory)][byte[]]$Data)
+    $message = [ordered]@{ Source = ''; Destination = ''; Namespace = ''; Payload = '' }
+    $at = 0
+    while ($at -lt $Data.Length) {
+        $tag = Read-CastVarint $Data ([ref]$at)
+        $field = $tag -shr 3
+        $wire = $tag -band 7
+        if ($wire -eq 0) { $null = Read-CastVarint $Data ([ref]$at) }
+        elseif ($wire -eq 1) { $at += 8 }
+        elseif ($wire -eq 5) { $at += 4 }
+        elseif ($wire -eq 2) {
+            $length = [long](Read-CastVarint $Data ([ref]$at))
+            if ($length -lt 0 -or $at + $length -gt $Data.Length) { throw 'Cast field runs past the message.' }
+            if ($field -in 2, 3, 4, 6) {
+                $text = $script:Utf8.GetString($Data, $at, [int]$length)
+                switch ($field) { 2 { $message.Source = $text } 3 { $message.Destination = $text } 4 { $message.Namespace = $text } 6 { $message.Payload = $text } }
+            }
+            $at += [int]$length
+        } else { throw 'Unknown Cast wire type.' }
+        if ($at -gt $Data.Length) { throw 'Cast field runs past the message.' }
+    }
+    return [pscustomobject]$message
+}
+
+function ConvertTo-CastFrame {
+    param([Parameter(Mandatory)][byte[]]$Message)
+    $length = $Message.Length
+    $frame = New-Object byte[] (4 + $length)
+    $frame[0] = [byte](($length -shr 24) -band 0xFF); $frame[1] = [byte](($length -shr 16) -band 0xFF)
+    $frame[2] = [byte](($length -shr 8) -band 0xFF); $frame[3] = [byte]($length -band 0xFF)
+    [Array]::Copy($Message, 0, $frame, 4, $length)
+    return ,$frame
+}
+
+function Read-CastFrames {
+    # Takes every whole frame out of a buffer (MemoryStream) and leaves the rest.
+    param([Parameter(Mandatory)][IO.MemoryStream]$Buffer)
+    $frames = [Collections.Generic.List[object]]::new()
+    $data = $Buffer.ToArray()
+    $at = 0
+    while ($data.Length - $at -ge 4) {
+        $length = ([long]$data[$at] -shl 24) -bor ([long]$data[$at + 1] -shl 16) -bor ([long]$data[$at + 2] -shl 8) -bor [long]$data[$at + 3]
+        if ($length -le 0 -or $length -gt $script:CastFrameLimit) { throw 'Unreasonable Cast frame length.' }
+        if ($data.Length - $at - 4 -lt $length) { break }
+        $message = New-Object byte[] $length
+        [Array]::Copy($data, $at + 4, $message, 0, $length)
+        $frames.Add($message)
+        $at += 4 + [int]$length
+    }
+    $Buffer.SetLength(0)
+    if ($at -lt $data.Length) { $Buffer.Write($data, $at, $data.Length - $at) }
+    return ,$frames.ToArray()
+}
+
+# ---------------------------------------------------------- Cast channel
+
+function Open-CastLink {
+    # TLS to one Cast device and a CONNECT to its platform. Cast devices show a
+    # self-signed certificate that no Windows root vouches for, so this one
+    # stream accepts the device's certificate unchecked. That is scoped to this
+    # SslStream only (never ServicePointManager), so HTTPS to YouTube keeps its
+    # full checks. The channel is encrypted, but the device is not authenticated:
+    # see the TvQueue README, Casts.
+    param([Parameter(Mandatory)][string]$Address, [ValidateRange(1, 65535)][int]$Port = 8009, [ValidateRange(200, 10000)][int]$TimeoutMs = 3000)
+    if (-not (Test-CastAddress $Address)) { throw 'Not a private network address.' }
+    $tcp = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
+    try {
+        $connect = $tcp.ConnectAsync([Net.IPAddress]::Parse($Address), $Port)
+        $done = $false
+        try { $done = $connect.Wait($TimeoutMs) } catch { throw 'The Cast device refused the connection.' }
+        if (-not $done) { throw 'No answer from the Cast device.' }
+        $tcp.NoDelay = $true
+        $network = $tcp.GetStream()
+        $network.ReadTimeout = $TimeoutMs
+        $network.WriteTimeout = $TimeoutMs
+        $accept = [Net.Security.RemoteCertificateValidationCallback] { param($sender, $certificate, $chain, $errors) return ($null -ne $certificate) }
+        $ssl = [Net.Security.SslStream]::new($network, $false, $accept)
+        $ssl.AuthenticateAsClient($Address, $null, [Security.Authentication.SslProtocols]::Tls12, $false)
+        $now = Get-TvUnixMs
+        $link = [pscustomobject]@{
+            Tcp = $tcp; Stream = $ssl; Read = $null; Bytes = (New-Object byte[] 16384); Buffer = [IO.MemoryStream]::new()
+            Address = $Address; Port = $Port; OpenedAt = $now; LastSentMs = 0L; LastHeardMs = $now; NextId = 1
+        }
+        Send-CastJson $link 'receiver-0' $script:CastNsConnection @{ type = 'CONNECT' }
+        return $link
+    } catch {
+        $tcp.Close()
+        throw
+    }
+}
+
+function Send-CastJson {
+    # One message to the device. Only the types in $CastTypes are ever sent.
+    param([Parameter(Mandatory)][object]$Link, [Parameter(Mandatory)][string]$Destination, [Parameter(Mandatory)][string]$Namespace, [Parameter(Mandatory)][Collections.IDictionary]$Body)
+    if ([string]$Body['type'] -cnotin $script:CastTypes) { throw 'Not a message this suite sends to a Cast device.' }
+    if ($Body['type'] -ceq 'GET_STATUS') { $Body['requestId'] = $Link.NextId; $Link.NextId++ }
+    Add-Type -AssemblyName System.Web.Extensions
+    $payload = [Web.Script.Serialization.JavaScriptSerializer]::new().Serialize($Body)
+    $frame = ConvertTo-CastFrame (ConvertTo-CastMessage 'sender-0' $Destination $Namespace $payload)
+    $Link.Stream.Write($frame, 0, $frame.Length)
+    $Link.Stream.Flush()
+    $Link.LastSentMs = Get-TvUnixMs
+}
+
+function Step-CastLink {
+    # Waits at most $WaitMs for the device; returns Messages (Source, Namespace,
+    # Body: a dictionary with a 'type') and Ended with Kind (closed, quiet,
+    # broken). Answers the device's PING and keeps the channel alive.
+    param([Parameter(Mandatory)][object]$Link, [ValidateRange(0, 5000)][int]$WaitMs = 0)
+    $messages = [Collections.Generic.List[object]]::new()
+    try {
+        if ($null -eq $Link.Read) { $Link.Read = $Link.Stream.ReadAsync($Link.Bytes, 0, $Link.Bytes.Length) }
+        while ($Link.Read.Wait($WaitMs)) {
+            $count = $Link.Read.Result
+            if ($count -le 0) { return [pscustomobject]@{ Messages = $messages.ToArray(); Ended = $true; Kind = 'closed' } }
+            $Link.Buffer.Write($Link.Bytes, 0, $count)
+            if ($Link.Buffer.Length -gt 4 * $script:CastFrameLimit) { throw 'Cast buffer overflow.' }
+            $Link.LastHeardMs = Get-TvUnixMs
+            $Link.Read = $Link.Stream.ReadAsync($Link.Bytes, 0, $Link.Bytes.Length)
+            $WaitMs = 0
+        }
+        foreach ($frame in (Read-CastFrames $Link.Buffer)) {
+            $message = ConvertFrom-CastMessage $frame
+            if (-not $message.Payload) { continue }
+            $body = $null
+            try { $body = ConvertFrom-TvJson $message.Payload -Limit $script:CastFrameLimit } catch { continue }
+            if ($body -isnot [Collections.IDictionary] -or -not $body.ContainsKey('type') -or $body['type'] -isnot [string]) { continue }
+            if ($message.Namespace -ceq $script:CastNsHeartbeat) {
+                if ($body['type'] -ceq 'PING' -and $message.Source -cmatch '\A[!-~]{1,128}\z') { Send-CastJson $Link $message.Source $script:CastNsHeartbeat @{ type = 'PONG' } }
+                continue
+            }
+            $messages.Add([pscustomobject]@{ Source = $message.Source; Namespace = $message.Namespace; Body = $body })
+        }
+        $now = Get-TvUnixMs
+        if ($now - $Link.LastHeardMs -ge $script:CastQuietMs) { return [pscustomobject]@{ Messages = $messages.ToArray(); Ended = $true; Kind = 'quiet' } }
+        if ($now - $Link.LastSentMs -ge $script:CastPingMs) { Send-CastJson $Link 'receiver-0' $script:CastNsHeartbeat @{ type = 'PING' } }
+        return [pscustomobject]@{ Messages = $messages.ToArray(); Ended = $false; Kind = '' }
+    } catch {
+        return [pscustomobject]@{ Messages = $messages.ToArray(); Ended = $true; Kind = 'broken' }
+    }
+}
+
+function Close-CastLink {
+    param([AllowNull()][object]$Link)
+    if ($null -eq $Link) { return }
+    try { $Link.Stream.Dispose() } catch {}
+    try { $Link.Tcp.Close() } catch {}
+    if ($null -ne $Link.Read) { try { $null = $Link.Read.Wait(0) } catch {} }
+    try { $Link.Buffer.Dispose() } catch {}
+}
+
+# ---------------------------------------------------------- Cast status
+
+function Get-CastApps {
+    # The apps a RECEIVER_STATUS lists: AppId, SessionId, TransportId and the
+    # namespaces each offers. Entries of another shape are skipped.
+    param([Parameter(Mandatory)][Collections.IDictionary]$Body)
+    $apps = [Collections.Generic.List[object]]::new()
+    if ($Body['type'] -cne 'RECEIVER_STATUS' -or $Body['status'] -isnot [Collections.IDictionary]) { return ,$apps.ToArray() }
+    $list = $Body['status']['applications']
+    if ($list -isnot [object[]]) { return ,$apps.ToArray() }
+    foreach ($app in $list) {
+        if ($app -isnot [Collections.IDictionary]) { continue }
+        $names = [Collections.Generic.List[string]]::new()
+        if ($app['namespaces'] -is [object[]]) { foreach ($entry in $app['namespaces']) { if ($entry -is [Collections.IDictionary] -and $entry['name'] -is [string]) { $names.Add($entry['name']) } } }
+        $transport = if ($app['transportId'] -is [string] -and $app['transportId'] -cmatch '\A[!-~]{1,128}\z') { $app['transportId'] } else { '' }
+        $session = if ($app['sessionId'] -is [string] -and $app['sessionId'] -cmatch '\A[!-~]{1,128}\z') { $app['sessionId'] } else { '' }
+        $apps.Add([pscustomobject]@{ AppId = [string]$app['appId']; SessionId = $session; TransportId = $transport; Namespaces = $names.ToArray() })
+    }
+    return ,$apps.ToArray()
+}
+
+function Select-CastYouTube {
+    # The running YouTube app that offers its remote-control namespace, or $null.
+    param([AllowEmptyCollection()][object[]]$Apps = @())
+    foreach ($app in $Apps) {
+        if ($app.AppId -ceq $script:CastYouTubeApp -and $app.TransportId -and $app.Namespaces -ccontains $script:CastNsYouTube) { return $app }
+    }
+    return $null
+}
+
+function New-CastPicture {
+    # What a cast plays, in the TV player's shape (Get-TvPositionMs and
+    # Get-TvPlayName apply), plus the title and subtitle Cast reports.
+    $picture = New-TvPlayer
+    $picture.Screen = $true
+    $picture | Add-Member -NotePropertyName Title -NotePropertyValue ''
+    $picture | Add-Member -NotePropertyName Subtitle -NotePropertyValue ''
+    $picture | Add-Member -NotePropertyName Loaded -NotePropertyValue $false
+    return $picture
+}
+
+function ConvertTo-CastMs {
+    # Seconds as a JSON number to milliseconds; $null for anything else.
+    param([AllowNull()][object]$Value)
+    if (-not ($Value -is [int] -or $Value -is [long] -or $Value -is [decimal] -or $Value -is [double])) { return $null }
+    $seconds = [double]$Value
+    if ($seconds -lt 0 -or $seconds -gt 3.6e6) { return $null }
+    return [long][Math]::Round($seconds * 1000)
+}
+
+function Merge-CastMediaStatus {
+    # Applies a MEDIA_STATUS. Cast leaves out the media while it is unchanged,
+    # so only what an answer carries changes; an empty status list means
+    # nothing is loaded.
+    param([Parameter(Mandatory)][object]$Picture, [Parameter(Mandatory)][Collections.IDictionary]$Body, [long]$NowMs = (Get-TvUnixMs))
+    if ($Body['type'] -cne 'MEDIA_STATUS' -or $Body['status'] -isnot [object[]]) { return }
+    $was = '{0}|{1}|{2}|{3}' -f $Picture.VideoId, $Picture.State, $Picture.Title, $Picture.Loaded
+    if ($Body['status'].Count -eq 0) {
+        $Picture.VideoId = ''; $Picture.State = $null; $Picture.Title = ''; $Picture.Subtitle = ''
+        $Picture.PositionMs = 0L; $Picture.PositionAt = 0L; $Picture.DurationMs = 0L; $Picture.Loaded = $false
+    } else {
+        $status = $Body['status'][0]
+        if ($status -isnot [Collections.IDictionary]) { return }
+        $media = $status['media']
+        if ($media -is [Collections.IDictionary]) {
+            $video = $media['contentId']
+            if ((Test-TvVideoId $video) -and $video -cne $Picture.VideoId) {
+                $Picture.VideoId = $video; $Picture.Title = ''; $Picture.Subtitle = ''; $Picture.DurationMs = 0L; $Picture.PositionMs = 0L; $Picture.PositionAt = $NowMs
+            }
+            $duration = ConvertTo-CastMs $media['duration']
+            if ($null -ne $duration -and $duration -gt 0) { $Picture.DurationMs = $duration }
+            $metadata = $media['metadata']
+            if ($metadata -is [Collections.IDictionary]) {
+                if ($metadata.ContainsKey('title')) { $Picture.Title = Limit-TvText $metadata['title'] 512 }
+                if ($metadata.ContainsKey('subtitle')) { $Picture.Subtitle = Limit-TvText $metadata['subtitle'] 200 }
+            }
+        }
+        $state = switch -CaseSensitive ([string]$status['playerState']) {
+            'PLAYING' { 1 } 'PAUSED' { 2 } 'BUFFERING' { 3 }
+            'IDLE' { if ([string]$status['idleReason'] -ceq 'FINISHED') { 0 } else { -1 } }
+            default { $null }
+        }
+        if ($null -ne $state) { $Picture.State = $state }
+        $position = ConvertTo-CastMs $status['currentTime']
+        if ($null -ne $position) { $Picture.PositionMs = $position; $Picture.PositionAt = $NowMs; $Picture.Changed = $true }
+        $Picture.Loaded = [bool]$Picture.VideoId -and $null -ne $Picture.State -and $Picture.State -ne -1
+    }
+    if (('{0}|{1}|{2}|{3}' -f $Picture.VideoId, $Picture.State, $Picture.Title, $Picture.Loaded) -cne $was) { $Picture.Changed = $true }
+}
+
+function Get-CastScreenId {
+    # The screen id in an mdxSessionStatus answer, or ''. It is a credential:
+    # the caller keeps it sealed and never logs or shows it.
+    param([Parameter(Mandatory)][Collections.IDictionary]$Body)
+    if ($Body['type'] -cne 'mdxSessionStatus' -or $Body['data'] -isnot [Collections.IDictionary]) { return '' }
+    $id = $Body['data']['screenId']
+    if ($id -is [string] -and $id -cmatch '\A[!-~]{1,512}\z') { return $id }
+    return ''
+}
+
 Export-ModuleMember -Function Get-TvUnixMs, Set-TvEndpointForTest, Test-TvVideoId, Test-TvListId, ConvertFrom-TvJson,
     New-TvFrameReader, Read-TvFrames, ConvertTo-TvEvents, Get-TvEventFields,
     New-TvSession, Update-TvSession, New-TvBindRequest, New-TvPollRequest, New-TvCommandRequest, New-TvLeaveRequest,
     New-TvPairRequest, New-TvTokenRequest, New-TvTitleRequest, New-TvThumbRequest, ConvertFrom-TvPairAnswer, ConvertFrom-TvTokenAnswer, ConvertFrom-TvTitleAnswer, ConvertFrom-TvVideoAnswer, Limit-TvText,
     New-TvPlayer, Get-TvPlayName, Merge-TvEvent, Get-TvPositionMs, Get-TvUpNext,
-    Invoke-TvHttp, Open-TvPoll, Step-TvPoll, Close-TvPoll
+    Invoke-TvHttp, Open-TvPoll, Step-TvPoll, Close-TvPoll,
+    Set-CastForTest, Test-CastAddress, New-CastMdnsQuery, Read-CastMdnsRecords, Get-CastDevicesFromRecords, Start-CastDiscovery, Step-CastDiscovery, Stop-CastDiscovery,
+    ConvertTo-CastMessage, ConvertFrom-CastMessage, ConvertTo-CastFrame, Read-CastFrames, Open-CastLink, Send-CastJson, Step-CastLink, Close-CastLink,
+    Get-CastApps, Select-CastYouTube, New-CastPicture, Merge-CastMediaStatus, Get-CastScreenId

@@ -6,7 +6,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Help', 'Pair', 'Start', 'Resume', 'Run', 'Stop', 'Forget', 'Send', 'Status')][string]$Command = 'Help',
+    [ValidateSet('Help', 'Pair', 'Start', 'Resume', 'Run', 'Stop', 'Forget', 'Send', 'Status', 'CastOn', 'CastOff', 'CastForget')][string]$Command = 'Help',
     # Pair: the code from the TV's Settings > Link with TV code (asked if empty).
     [string]$Code = '',
     # Send: what to ask the running worker. jump needs -Row and -Observed: the row
@@ -55,6 +55,8 @@ Parallax TV queue (YouTube in the TV's own app)
 Commands: Pair [-Code n] [-NoStart] [-Diagnostics], Start [-Diagnostics], Resume (only
           if started before), Stop, Forget (stop and remove the pairing), Status,
           Send -Action refresh|pause|play|next, Send -Action jump -Row n -Observed t.
+Casts:    CastOn (follow a YouTube cast on the TV; finds the TV on your network),
+          CastOff, CastForget (off, and remove the stored cast key).
 Data: %LOCALAPPDATA%\Parallax\Media\YouTube, for this Windows user only; the pairing
 is sealed with DPAPI. Uses YouTube's unofficial TV remote API, which can change.
 '@
@@ -113,7 +115,8 @@ function Connect-TvScreen {
     # Binds one session. A refused token is renewed once (and saved); a second
     # refusal, or a refused renewal, means pairing again. Returns Session or
     # Kind: offline, refused, error, pair_again.
-    param([string]$Root, [object]$Pairing)
+    # -Cast: the pairing is the cast key, renewed into cast.dpapi.
+    param([string]$Root, [object]$Pairing, [switch]$Cast)
     $renewed = $false
     while ($true) {
         $session = New-TvSession $Pairing
@@ -128,7 +131,7 @@ function Connect-TvScreen {
                 return [pscustomobject]@{ Session = $null; Events = @(); Kind = $kind; Status = $token.Status }
             }
             try { $Pairing.LoungeToken = ConvertFrom-TvTokenAnswer $token.Text } catch { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'pair_again'; Status = 200 } }
-            Save-TvPairing $Root $Pairing
+            if ($Cast) { Save-TvCastKey $Root $Pairing } else { Save-TvPairing $Root $Pairing }
             continue
         }
         if ($answer.Status -ne 200) {
@@ -147,18 +150,40 @@ function New-TvWorker {
     return [pscustomobject]@{
         Root = $Root; Pairing = $Pairing; Diagnostics = $Diagnostics
         Session = $null; Poll = $null; Player = (New-TvPlayer)
-        State = 'connecting'; Failures = 0; NextAttemptMs = 0L; QuickEnds = 0; Fatal = $false
+        State = 'connecting'; Failures = 0; NextAttemptMs = 0L; QuickEnds = 0; Fatal = $false; TvIdle = $false
         Notice = ''; Observed = 0L; RowsKey = $null; PublishedAt = 0L; LastText = ''
         Views = [Collections.Generic.List[object]]::new()
         Titles = @{}
         # The current video's thumbnail: which video it shows, its slot (1 or 2,
         # 0 for none) and when a failed download may be tried again.
         CoverVideo = ''; CoverSlot = 0; CoverMiss = ''; CoverRetryAt = 0L; LookedUp = $false
+        # Casts (opt-in, off until the user's switch is seen): see New-TvCastFollower.
+        Cast = (New-TvCastFollower)
     }
+}
+
+function Update-TvLookups {
+    # At most one title or thumbnail lookup per pass; $true when one arrived.
+    param([object]$Worker)
+    $Worker.LookedUp = $false
+    if (Update-TvTitle $Worker) { return $true }
+    # The thumbnail waits while titles are being asked.
+    if (-not $Worker.LookedUp -and (Update-TvCover $Worker)) { return $true }
+    return $false
+}
+
+function Invoke-TvRoutedAction {
+    # A request goes to what the snapshot shows: a followed cast, or the TV's app.
+    param([object]$Worker, [object]$Request)
+    if (Test-TvCastShown $Worker) { return (Invoke-TvCastAction $Worker $Request) }
+    if ($null -eq $Worker.Session -or $null -eq $Worker.Poll) { Write-TvWorkerLog $Worker ('request ' + $Request.Kind + ': not connected'); return 'not_connected' }
+    return (Invoke-TvAction $Worker $Request)
 }
 
 function Get-TvWorkerState {
     param([object]$Worker)
+    if ($null -eq $Worker.Pairing) { return 'not_paired' }
+    if ($Worker.TvIdle) { return $Worker.State }
     if ($null -ne $Worker.Session) {
         if ($Worker.Player.Screen -eq $true) { return 'ready' }
         if ($Worker.Player.Screen -eq $false) { return 'no_screen' }
@@ -185,6 +210,7 @@ function Publish-TvWorker {
     # be mapped back to the video it showed.
     param([object]$Worker, [long]$NowMs = (Get-TvUnixMs))
     $now = [long][Math]::Floor($NowMs / 1000)
+    if (Test-TvCastShown $Worker) { Publish-TvCastSnapshot $Worker $NowMs; return }
     $state = Get-TvWorkerState $Worker
     $notice = $Worker.Notice
     if ($state -cne 'ready') {
@@ -220,9 +246,16 @@ function Update-TvTitle {
     # Looks up at most one missing title (the current video first, then the
     # shown rows). Returns $true when a new title arrived.
     param([object]$Worker, [long]$NowMs = (Get-TvUnixMs))
-    if ((Get-TvWorkerState $Worker) -cne 'ready') { return $false }
-    $player = $Worker.Player
-    $wanted = @($player.VideoId) + @((Get-TvUpNext $player $script:RowLimit).Ids)
+    if (Test-TvCastShown $Worker) {
+        # A cast: Cast reports the title (and usually the channel) itself.
+        $picture = $Worker.Cast.Picture
+        if ($picture.Title -and $picture.Subtitle) { return $false }
+        $wanted = @($picture.VideoId)
+    } else {
+        if ((Get-TvWorkerState $Worker) -cne 'ready') { return $false }
+        $player = $Worker.Player
+        $wanted = @($player.VideoId) + @((Get-TvUpNext $player $script:RowLimit).Ids)
+    }
     foreach ($id in $wanted) {
         if (-not $id) { continue }
         if ($Worker.Titles.ContainsKey($id)) {
@@ -245,8 +278,9 @@ function Update-TvCover {
     # Downloads the current video's thumbnail into the slot not shown now, once
     # per video. Returns $true when a new one is ready to be named.
     param([object]$Worker, [long]$NowMs = (Get-TvUnixMs))
-    if ((Get-TvWorkerState $Worker) -cne 'ready') { return $false }
-    $id = $Worker.Player.VideoId
+    if (Test-TvCastShown $Worker) { $id = $Worker.Cast.Picture.VideoId }
+    elseif ((Get-TvWorkerState $Worker) -cne 'ready') { return $false }
+    else { $id = $Worker.Player.VideoId }
     if (-not $id -or $id -ceq $Worker.CoverVideo) { return $false }
     if ($id -ceq $Worker.CoverMiss -and $Worker.CoverRetryAt -gt $NowMs) { return $false }
     $answer = Invoke-TvHttp (New-TvThumbRequest $id) -TimeoutSeconds 5 -Limit $script:CoverLimit -Binary
@@ -263,6 +297,319 @@ function Update-TvCover {
     $Worker.CoverSlot = $slot
     $Worker.CoverMiss = ''
     return $true
+}
+
+# ------------------------------------------------------------------ casts (opt-in)
+# With the user's cast switch on (cast.intent, set from Connections), the worker
+# finds Cast devices on the home network, keeps a read-only Cast channel to
+# them and follows a YouTube cast on the same snapshot Media's card reads. It
+# acts only on the device that matches the paired TV's name, or else the single
+# device running YouTube; with two or more it shows a state and follows none.
+# The cast app is asked for its screen id once per cast session (the cast key
+# may differ per cast); its token is asked of YouTube only for the first command.
+# Play, pause and next are sent once each on a Lounge session bound for that
+# command and left at once, the route tried live in stage 1. No up next.
+
+# Discovery when nothing was found: waits 30 s, 60 s, ... up to 5 min. A
+# device that keeps failing is dropped after three tries in a row.
+$script:CastDiscoverBackoff = @(30, 60, 120, 300)
+$script:CastRediscoverMs = 900000
+$script:CastLinkBackoff = @(5, 15, 60)
+$script:CastReceiverAskMs = 20000
+$script:CastMediaAskMs = 5000
+# A cast is shown only once its screen id was compared with the paired TV's
+# (an answer, or no answer within this long).
+$script:CastScreenWaitMs = 5000
+$script:CastStatusMs = 60000
+$script:CastDeviceLimit = 4
+
+function New-TvCastFollower {
+    return [pscustomobject]@{
+        Enabled = $false; CheckAt = 0L; Discovery = $null; NextDiscoverMs = 0L; DiscoverFailures = 0; RediscoverAtMs = 0L
+        Devices = [Collections.Generic.List[object]]::new()
+        Followed = $null; App = $null; Picture = (New-CastPicture); MediaAskAt = 0L
+        ScreenAskedAt = 0L; ScreenChecked = $false; IsTvApp = $false; Key = $null
+        Status = 'off'; StatusAt = 0L; StatusPublished = ''
+    }
+}
+
+function Test-TvCastShown {
+    # Whether the snapshot shows a followed cast rather than the TV's own app.
+    param([object]$Worker)
+    $cast = $Worker.Cast
+    return ($cast.Enabled -and $null -ne $cast.Followed -and $cast.ScreenChecked -and -not $cast.IsTvApp -and $cast.Picture.Loaded)
+}
+
+function Publish-TvCastSnapshot {
+    param([object]$Worker, [long]$NowMs)
+    $now = [long][Math]::Floor($NowMs / 1000)
+    $picture = $Worker.Cast.Picture
+    $key = 'cast|' + $picture.VideoId
+    if ($key -cne $Worker.RowsKey) {
+        $Worker.Observed = [Math]::Max($now, $Worker.Observed + 1)
+        $Worker.RowsKey = $key
+    }
+    $title = if ($picture.Title) { $picture.Title } else { Get-TvCachedTitle $Worker $picture.VideoId }
+    $channel = if ($picture.Subtitle) { $picture.Subtitle } else { Get-TvCachedChannel $Worker $picture.VideoId }
+    $cover = if ($picture.VideoId -and $Worker.CoverVideo -ceq $picture.VideoId) { $Worker.CoverSlot } else { 0 }
+    $snapshot = New-TvSnapshot -State ready -Observed $Worker.Observed -ValidUntil ([Math]::Max($now, $Worker.Observed) + $script:ValidSeconds) -Play (Get-TvPlayName $picture.State) `
+        -PositionMs (Get-TvPositionMs $picture $NowMs) -PositionAtMs $NowMs -DurationMs $picture.DurationMs -UpNext unknown -List none -Total 0 `
+        -Notice $Worker.Notice -CurrentTitle $title -CurrentChannel $channel -Cover $cover -Source cast
+    Publish-TvSnapshot $Worker.Root $snapshot
+    $Worker.PublishedAt = $NowMs
+    $Worker.Notice = ''
+    $picture.Changed = $false
+    $Worker.Player.Changed = $false
+}
+
+function Get-TvCastWait { param([int[]]$Steps, [int]$Failures); return [long]$Steps[[Math]::Min([Math]::Max($Failures, 1), $Steps.Count) - 1] * 1000 }
+
+function Stop-TvCastFollow {
+    # Stops following (the cast ended, moved or became ambiguous). The channel
+    # to the device stays open; nothing of the old cast is shown.
+    param([object]$Worker)
+    $cast = $Worker.Cast
+    if ($null -eq $cast.Followed) { return }
+    $cast.Followed = $null; $cast.App = $null; $cast.Picture = New-CastPicture
+    $cast.ScreenChecked = $false; $cast.IsTvApp = $false; $cast.ScreenAskedAt = 0L
+    $Worker.RowsKey = $null
+    Write-TvWorkerLog $Worker 'cast: no longer followed'
+}
+
+function Reset-TvCast {
+    # The switch went off (or Forget): every channel closed, the key dropped
+    # from memory, nothing of a cast kept.
+    param([object]$Worker)
+    $cast = $Worker.Cast
+    Stop-TvCastFollow $Worker
+    Stop-CastDiscovery $cast.Discovery
+    foreach ($entry in $cast.Devices) { Close-CastLink $entry.Link }
+    $fresh = New-TvCastFollower
+    foreach ($name in @('Devices', 'Discovery', 'NextDiscoverMs', 'DiscoverFailures', 'RediscoverAtMs', 'Key', 'Picture')) { $cast.$name = $fresh.$name }
+    $cast.Enabled = $false
+}
+
+function Set-TvCastDevices {
+    # The devices one discovery found: known ones keep their channel; new ones
+    # are added, at most four.
+    param([object]$Worker, [object[]]$Found)
+    $cast = $Worker.Cast
+    $now = Get-TvUnixMs
+    foreach ($device in $Found) {
+        if ($cast.Devices.Count -ge $script:CastDeviceLimit) { break }
+        $known = @($cast.Devices | Where-Object { $_.Device.Address -ceq $device.Address -and $_.Device.Port -eq $device.Port })
+        if ($known.Count) { $known[0].Device = $device; continue }
+        $cast.Devices.Add([pscustomobject]@{ Device = $device; Link = $null; Apps = [object[]]@(); NextTryMs = 0L; Failures = 0; AskedAt = 0L })
+    }
+    if ($Found.Count -eq 0 -and $cast.Devices.Count -eq 0) {
+        $cast.DiscoverFailures = [Math]::Min($cast.DiscoverFailures + 1, 50)
+        $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff $cast.DiscoverFailures)
+    } else {
+        $cast.DiscoverFailures = 0
+        $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff 1)
+    }
+    $cast.RediscoverAtMs = $now + $script:CastRediscoverMs
+    Write-TvWorkerLog $Worker ('cast discovery: devices=' + @($Found).Count + ' kept=' + $cast.Devices.Count)
+}
+
+function Get-TvCastCandidates {
+    # The paired TV, when one device carries its name; otherwise every device.
+    param([object]$Worker)
+    $cast = $Worker.Cast
+    $name = if ($null -ne $Worker.Pairing) { ([string]$Worker.Pairing.Name).Trim() } else { '' }
+    if ($name) {
+        $named = @($cast.Devices | Where-Object { $_.Device.Name -and [string]::Equals($_.Device.Name.Trim(), $name, [StringComparison]::OrdinalIgnoreCase) })
+        if ($named.Count -eq 1) { return ,[object[]]$named }
+    }
+    return ,[object[]]@($cast.Devices)
+}
+
+function Receive-TvCastMessage {
+    param([object]$Worker, [object]$Entry, [object]$Message)
+    $cast = $Worker.Cast
+    $body = $Message.Body
+    if ($body['type'] -ceq 'RECEIVER_STATUS') {
+        $Entry.Apps = Get-CastApps $body
+        return
+    }
+    if ($null -eq $cast.Followed -or $cast.Followed -ne $Entry -or $null -eq $cast.App -or $Message.Source -cne $cast.App.TransportId) { return }
+    if ($body['type'] -ceq 'MEDIA_STATUS') {
+        $was = Get-TvPlayName $cast.Picture.State
+        Merge-CastMediaStatus $cast.Picture $body
+        if ((Get-TvPlayName $cast.Picture.State) -cne $was) { Write-TvWorkerLog $Worker ('cast media: state=' + (Get-TvPlayName $cast.Picture.State) + ' loaded=' + $cast.Picture.Loaded) }
+        return
+    }
+    if ($body['type'] -ceq 'mdxSessionStatus') {
+        $screen = Get-CastScreenId $body
+        $cast.ScreenChecked = $true
+        if (-not $screen) { Write-TvWorkerLog $Worker 'cast key: no screen id in the answer'; return }
+        # The TV's own app answers with the screen paired by code: not a cast.
+        $cast.IsTvApp = ($null -ne $Worker.Pairing -and $screen -ceq $Worker.Pairing.ScreenId)
+        if ($cast.IsTvApp) { Write-TvWorkerLog $Worker 'cast key: same screen as the TV pairing, left to it'; return }
+        # Forget may have just run: never store a key the user removed.
+        if (-not (Test-TvCastIntent $Worker.Root)) { return }
+        if ($null -eq $cast.Key) { $cast.Key = Read-TvCastKey $Worker.Root }
+        $same = $null -ne $cast.Key -and $cast.Key.ScreenId -ceq $screen
+        if (-not $same) {
+            $cast.Key = New-TvCastKey -ScreenId $screen
+            Save-TvCastKey $Worker.Root $cast.Key
+        }
+        Write-TvWorkerLog $Worker ('cast key: answered, same as stored=' + $same.ToString().ToLowerInvariant())
+    }
+}
+
+function Step-TvCast {
+    # One pass of the cast follower. Never waits: channels are read with no
+    # wait (the TV side's step does the waiting). Returns whether the snapshot
+    # should be published.
+    param([object]$Worker)
+    $cast = $Worker.Cast
+    $now = Get-TvUnixMs
+    $shownBefore = Test-TvCastShown $Worker
+    if ($now -ge $cast.CheckAt) {
+        $cast.CheckAt = $now + 2000
+        $want = Test-TvCastIntent $Worker.Root
+        if ($want -and -not $cast.Enabled) { $cast.Enabled = $true; $cast.NextDiscoverMs = 0L; Write-TvWorkerLog $Worker 'cast: switched on' }
+        elseif (-not $want -and $cast.Enabled) { Reset-TvCast $Worker; Write-TvWorkerLog $Worker 'cast: switched off' }
+    }
+    if (-not $cast.Enabled) {
+        $cast.Status = 'off'
+        Publish-TvCastState $Worker $now
+        return ($shownBefore -ne (Test-TvCastShown $Worker))
+    }
+    # Discovery: gentle, and only while there is something to find.
+    if ($null -ne $cast.Discovery) {
+        $found = Step-CastDiscovery $cast.Discovery
+        if ($null -ne $found) { $cast.Discovery = $null; Set-TvCastDevices $Worker $found }
+    } elseif (($cast.Devices.Count -eq 0 -and $now -ge $cast.NextDiscoverMs) -or ($null -eq $cast.Followed -and $cast.RediscoverAtMs -gt 0 -and $now -ge $cast.RediscoverAtMs)) {
+        $cast.RediscoverAtMs = 0L
+        $cast.Discovery = Start-CastDiscovery
+    }
+    $candidates = Get-TvCastCandidates $Worker
+    foreach ($entry in @($cast.Devices)) {
+        if ($candidates -notcontains $entry) {
+            if ($null -ne $entry.Link) { Close-CastLink $entry.Link; $entry.Link = $null; $entry.Apps = [object[]]@() }
+            continue
+        }
+        if ($null -eq $entry.Link) {
+            if ($now -lt $entry.NextTryMs) { continue }
+            try {
+                $entry.Link = Open-CastLink $entry.Device.Address $entry.Device.Port
+                Send-CastJson $entry.Link 'receiver-0' 'urn:x-cast:com.google.cast.receiver' @{ type = 'GET_STATUS' }
+                $entry.AskedAt = Get-TvUnixMs
+                Write-TvWorkerLog $Worker 'cast channel: open'
+            } catch {
+                $entry.Link = $null
+                $entry.Failures++
+                Write-TvWorkerLog $Worker ('cast channel: failed, tries=' + $entry.Failures)
+                if ($entry.Failures -ge 3) { $null = $cast.Devices.Remove($entry); $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff 1) }
+                else { $entry.NextTryMs = $now + (Get-TvCastWait $script:CastLinkBackoff $entry.Failures) }
+                continue
+            }
+        }
+        $step = Step-CastLink $entry.Link 0
+        foreach ($message in $step.Messages) { Receive-TvCastMessage $Worker $entry $message }
+        if ($step.Ended) {
+            Close-CastLink $entry.Link
+            $entry.Link = $null; $entry.Apps = [object[]]@()
+            $entry.Failures++
+            $entry.NextTryMs = $now + (Get-TvCastWait $script:CastLinkBackoff $entry.Failures)
+            if ($cast.Followed -eq $entry) { Stop-TvCastFollow $Worker }
+            Write-TvWorkerLog $Worker ('cast channel: ended ' + $step.Kind)
+            continue
+        }
+        if ($step.Messages.Count) { $entry.Failures = 0 }
+        if ($cast.Followed -ne $entry -and $now - $entry.AskedAt -ge $script:CastReceiverAskMs) {
+            try { Send-CastJson $entry.Link 'receiver-0' 'urn:x-cast:com.google.cast.receiver' @{ type = 'GET_STATUS' }; $entry.AskedAt = $now } catch {}
+        }
+    }
+    # Which cast to follow: the single candidate running YouTube.
+    $running = @($candidates | Where-Object { $null -ne $_.Link -and $null -ne (Select-CastYouTube $_.Apps) })
+    if ($running.Count -eq 1) {
+        $entry = $running[0]
+        $app = Select-CastYouTube $entry.Apps
+        if ($cast.Followed -ne $entry -or $null -eq $cast.App -or $cast.App.SessionId -cne $app.SessionId -or $cast.App.TransportId -cne $app.TransportId) {
+            Stop-TvCastFollow $Worker
+            $cast.Followed = $entry; $cast.App = $app
+            try {
+                Send-CastJson $entry.Link $app.TransportId 'urn:x-cast:com.google.cast.tp.connection' @{ type = 'CONNECT' }
+                Send-CastJson $entry.Link $app.TransportId 'urn:x-cast:com.google.cast.media' @{ type = 'GET_STATUS' }
+                # A new cast session: its key may differ from the last one.
+                Send-CastJson $entry.Link $app.TransportId 'urn:x-cast:com.google.youtube.mdx' @{ type = 'getMdxSessionStatus' }
+            } catch {}
+            $cast.MediaAskAt = $now + $script:CastMediaAskMs
+            $cast.ScreenAskedAt = $now
+            Write-TvWorkerLog $Worker 'cast: following a YouTube cast'
+        } elseif ($now -ge $cast.MediaAskAt) {
+            try { Send-CastJson $entry.Link $app.TransportId 'urn:x-cast:com.google.cast.media' @{ type = 'GET_STATUS' } } catch {}
+            $cast.MediaAskAt = $now + $script:CastMediaAskMs
+        }
+        if (-not $cast.ScreenChecked -and $now - $cast.ScreenAskedAt -ge $script:CastScreenWaitMs) { $cast.ScreenChecked = $true; Write-TvWorkerLog $Worker 'cast key: no answer' }
+        $cast.Status = if ($cast.IsTvApp) { 'tv_app' } elseif ($cast.ScreenChecked -and $null -eq $cast.Key) { 'no_key' } else { 'following' }
+    } else {
+        Stop-TvCastFollow $Worker
+        $cast.Status = if ($running.Count -ge 2) { 'several' }
+            elseif ($cast.Devices.Count -eq 0) { if ($null -ne $cast.Discovery -or $cast.DiscoverFailures -eq 0) { 'searching' } else { 'no_device' } }
+            elseif (@($candidates | Where-Object { $null -ne $_.Link }).Count -eq 0) { 'error' }
+            else { 'waiting' }
+    }
+    Publish-TvCastState $Worker $now
+    $shown = Test-TvCastShown $Worker
+    return ($shownBefore -ne $shown -or ($shown -and $cast.Picture.Changed))
+}
+
+function Publish-TvCastState {
+    # cast.status for Connections: a fixed word, rewritten on change and at
+    # least every minute while the worker runs.
+    param([object]$Worker, [long]$NowMs)
+    $cast = $Worker.Cast
+    if ($cast.Status -ceq $cast.StatusPublished -and $NowMs - $cast.StatusAt -lt $script:CastStatusMs) { return }
+    $valid = if ($cast.Status -ceq 'off') { 0L } else { [long][Math]::Floor($NowMs / 1000) + $script:ValidSeconds }
+    try { Publish-TvCastStatus $Worker.Root $cast.Status $valid } catch { return }
+    $cast.StatusPublished = $cast.Status
+    $cast.StatusAt = $NowMs
+}
+
+function Invoke-TvCastAction {
+    # A card command while the snapshot shows a cast: sent once on a Lounge
+    # session bound with the cast key for it, then left. A refused key is asked
+    # for again from the cast app; the command is not resent.
+    param([object]$Worker, [object]$Request)
+    $cast = $Worker.Cast
+    $entry = $cast.Followed
+    if ($Request.Kind -ceq 'refresh') {
+        try { Send-CastJson $entry.Link $cast.App.TransportId 'urn:x-cast:com.google.cast.media' @{ type = 'GET_STATUS' } } catch {}
+        return ''
+    }
+    if ($Request.Kind -ceq 'jump') { return 'queue_changed' }
+    if ($null -eq $cast.Key) { $cast.Key = Read-TvCastKey $Worker.Root }
+    if ($null -eq $cast.Key) { $cast.Status = 'no_key'; Write-TvWorkerLog $Worker ('cast command ' + $Request.Kind + ': no key'); return 'failed' }
+    if (-not $cast.Key.LoungeToken) {
+        $token = Invoke-TvHttp (New-TvTokenRequest $cast.Key.ScreenId) -TimeoutSeconds 10
+        $value = ''
+        if ($token.Status -eq 200) { try { $value = ConvertFrom-TvTokenAnswer $token.Text } catch {} }
+        Write-TvWorkerLog $Worker ('cast key: token http=' + $token.Status + ' usable=' + $(if ($value) { 'yes' } else { 'no' }))
+        if (-not $value) { return $(if ($token.Status -eq 0) { 'not_connected' } else { 'failed' }) }
+        $cast.Key.LoungeToken = $value
+        if (Test-TvCastIntent $Worker.Root) { Save-TvCastKey $Worker.Root $cast.Key }
+    }
+    $connected = Connect-TvScreen $Worker.Root $cast.Key -Cast
+    if ($null -eq $connected.Session) {
+        Write-TvWorkerLog $Worker ('cast command ' + $Request.Kind + ': bind ' + $connected.Kind + ' http=' + $connected.Status)
+        if ($connected.Kind -cin @('pair_again', 'refused')) {
+            # The cast's screen may have changed: ask the cast app again.
+            $cast.Key = $null
+            try { Send-CastJson $entry.Link $cast.App.TransportId 'urn:x-cast:com.google.youtube.mdx' @{ type = 'getMdxSessionStatus' } } catch {}
+        }
+        return $(if ($connected.Kind -ceq 'offline') { 'not_connected' } else { 'failed' })
+    }
+    $answer = Invoke-TvHttp (New-TvCommandRequest $connected.Session $Request.Kind) -TimeoutSeconds 10
+    $null = Invoke-TvHttp (New-TvLeaveRequest $connected.Session) -TimeoutSeconds 5
+    Write-TvWorkerLog $Worker ('cast command ' + $Request.Kind + ' http=' + $answer.Status)
+    # Read the result from the TV soon.
+    $cast.MediaAskAt = (Get-TvUnixMs) + 1000
+    if ($answer.Status -ne 200) { return 'failed' }
+    return 'sent'
 }
 
 function Invoke-TvAction {
@@ -310,11 +657,21 @@ function Step-TvWorker {
     # title, and publish when anything changed. Waits at most about $StepMs.
     param([object]$Worker, [int]$StepMs = 250, [object]$Owner = $null)
     $before = Get-TvWorkerState $Worker
-    $publish = $false
+    $publish = Step-TvCast $Worker
+    if ($null -eq $Worker.Pairing -or $Worker.TvIdle) {
+        # Casts only: no TV paired by code (or its pairing was refused).
+        $request = Read-TvRequest $Worker.Root
+        if ($null -ne $request) { $Worker.Notice = Invoke-TvRoutedAction $Worker $request; $publish = $true }
+        if (Update-TvLookups $Worker) { $publish = $true }
+        if ($publish -or (Get-TvWorkerState $Worker) -cne $before -or (Get-TvUnixMs) - $Worker.PublishedAt -ge $script:HeartbeatMs) { Publish-TvWorker $Worker }
+        $null = Wait-MediaOwnerExit $Owner $StepMs
+        return
+    }
     if ($null -eq $Worker.Session) {
         $request = Read-TvRequest $Worker.Root
-        if ($null -ne $request) { $Worker.Notice = 'not_connected'; $publish = $true; Write-TvWorkerLog $Worker ('request ' + $request.Kind + ': not connected') }
+        if ($null -ne $request) { $Worker.Notice = Invoke-TvRoutedAction $Worker $request; $publish = $true }
         if ((Get-TvUnixMs) -lt $Worker.NextAttemptMs) {
+            if (Update-TvLookups $Worker) { $publish = $true }
             if ($publish -or (Get-TvUnixMs) - $Worker.PublishedAt -ge $script:HeartbeatMs) { Publish-TvWorker $Worker }
             $null = Wait-MediaOwnerExit $Owner $StepMs
             return
@@ -323,7 +680,13 @@ function Step-TvWorker {
         if ($null -eq $connected.Session) {
             $Worker.Failures = [Math]::Min($Worker.Failures + 1, 50)
             Write-TvWorkerLog $Worker ('bind failed: ' + $connected.Kind + ' http=' + $connected.Status + ' failures=' + $Worker.Failures)
-            if ($connected.Kind -ceq 'pair_again') { $Worker.State = 'pair_again'; $Worker.Fatal = $true; Publish-TvWorker $Worker; return }
+            if ($connected.Kind -ceq 'pair_again') {
+                $Worker.State = 'pair_again'
+                # With casts on the worker keeps following casts; the TV side rests.
+                if ($Worker.Cast.Enabled) { $Worker.TvIdle = $true } else { $Worker.Fatal = $true }
+                Publish-TvWorker $Worker
+                return
+            }
             $Worker.State = if ($connected.Kind -ceq 'offline') { 'offline' } else { 'error' }
             $Worker.NextAttemptMs = (Get-TvUnixMs) + (Get-TvBackoffMs $Worker.Failures)
             Publish-TvWorker $Worker
@@ -394,13 +757,10 @@ function Step-TvWorker {
     }
     $request = Read-TvRequest $Worker.Root
     if ($null -ne $request) {
-        $Worker.Notice = Invoke-TvAction $Worker $request
+        $Worker.Notice = Invoke-TvRoutedAction $Worker $request
         $publish = $true
     }
-    $Worker.LookedUp = $false
-    if (Update-TvTitle $Worker) { $publish = $true }
-    # One lookup per pass: the thumbnail waits while titles are being asked.
-    if (-not $Worker.LookedUp -and (Update-TvCover $Worker)) { $publish = $true }
+    if (Update-TvLookups $Worker) { $publish = $true }
     if ($publish -or $Worker.Player.Changed -or (Get-TvWorkerState $Worker) -cne $before -or (Get-TvUnixMs) - $Worker.PublishedAt -ge $script:HeartbeatMs) { Publish-TvWorker $Worker }
 }
 
@@ -430,7 +790,8 @@ function Invoke-TvRun {
         # The code this worker runs, for Resume to tell it from a later update.
         try { Set-TvStampFile $Root 'worker.stamp' $Stamp; $stamped = $true } catch {}
         $pairing = Read-TvPairing $Root
-        if ($null -eq $pairing) { Publish-TvSnapshot $Root (New-TvSnapshot -State not_paired); return }
+        # No TV paired by code: the worker runs only for casts, if they are on.
+        if ($null -eq $pairing -and -not (Test-TvCastIntent $Root)) { Publish-TvSnapshot $Root (New-TvSnapshot -State not_paired); return }
         $worker = New-TvWorker $Root $pairing ([bool]$WithDiagnostics)
         Write-TvWorkerLog $worker 'worker started'
         # A request left from before this worker started is never acted on.
@@ -444,6 +805,8 @@ function Invoke-TvRun {
         }
     } finally {
         if ($null -ne $worker) {
+            # Casts: every channel closed and the key dropped from memory.
+            Reset-TvCast $worker
             if ($null -ne $worker.Session) {
                 # Leave politely; a failure here changes nothing.
                 $null = Invoke-TvHttp (New-TvLeaveRequest $worker.Session) -TimeoutSeconds 5
@@ -452,7 +815,10 @@ function Invoke-TvRun {
             Write-TvWorkerLog $worker ('worker ended' + $(if ($ownerGone) { ': Rainmeter exited' } else { '' }))
             # When Rainmeter is gone the snapshot is left as is: intent is kept and
             # the next skin load resumes. A fatal state stays published.
-            if (-not $ownerGone -and -not $worker.Fatal) { try { Publish-TvSnapshot $Root (New-TvSnapshot -State stopped) } catch {} }
+            if (-not $ownerGone -and -not $worker.Fatal) {
+                $end = if ($null -eq $worker.Pairing) { 'not_paired' } else { 'stopped' }
+                try { Publish-TvSnapshot $Root (New-TvSnapshot -State $end) } catch {}
+            }
             # A clean end leaves no picture of what played.
             if (-not $ownerGone) { Remove-TvCovers $Root }
         }
@@ -557,7 +923,7 @@ function Invoke-TvCommand {
             Write-TvRequest $candidate $Action -Row $Row -Observed $Observed
             return
         }
-        if (-not (Test-TvIntent $candidate) -or (Test-TvStop $candidate) -or -not (Test-TvPaired $candidate)) { return }
+        if (-not (Test-TvIntent $candidate) -or (Test-TvStop $candidate) -or -not ((Test-TvPaired $candidate) -or (Test-TvCastIntent $candidate))) { return }
     }
     $DataRoot = Initialize-TvPrivateDirectory $DataRoot
     if ($Command -eq 'Run') {
@@ -600,7 +966,7 @@ function Invoke-TvCommand {
                 if (-not $Quiet) { Write-Output 'The TV worker is starting in the background.' }
             }
             { $_ -in @('Start', 'Resume') } {
-                if (-not (Test-TvPaired $DataRoot)) {
+                if (-not (Test-TvPaired $DataRoot) -and -not (Test-TvCastIntent $DataRoot)) {
                     Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired)
                     if (-not $Quiet) { Write-Output 'No TV is paired. Run -Command Pair first.' }
                     return
@@ -627,8 +993,42 @@ function Invoke-TvCommand {
             'Forget' {
                 if (-not (Stop-TvWorker $DataRoot)) { throw 'The TV worker is busy. Try Forget again.' }
                 foreach ($name in @('pairing.dpapi', 'tv.request', 'launch.id', 'events.log', 'events.old.log', 'tv.cover1.jpg', 'tv.cover2.jpg')) { $null = Remove-TvFile $DataRoot $name }
+                # Forgetting the TV forgets its cast key too, and turns casts off.
+                Remove-TvCastData $DataRoot
                 Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired)
                 if (-not $Quiet) { Write-Output 'The TV pairing and local TV data were removed. You can also remove Parallax under Linked devices in the TV''s YouTube settings.' }
+            }
+            'CastOn' {
+                # The user's cast switch: the worker (started if needed) looks
+                # for the TV on the home network and follows a YouTube cast.
+                Set-TvCastIntent $DataRoot $true
+                Set-TvIntent $DataRoot $true
+                Publish-TvCastStatus $DataRoot searching ((Get-TvUnixTime) + 150)
+                if (Test-TvWorkerRunning $DataRoot) { if (-not $Quiet) { Write-Output 'Casts are on.' }; return }
+                Clear-TvStop $DataRoot
+                if (-not (Test-TvPaired $DataRoot)) { Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired) }
+                Start-TvBackground $DataRoot ([bool]$Diagnostics)
+                if (-not $Quiet) { Write-Output 'Casts are on. The TV worker is starting in the background.' }
+            }
+            { $_ -in @('CastOff', 'CastForget') } {
+                Set-TvCastIntent $DataRoot $false
+                if (-not (Test-TvPaired $DataRoot)) {
+                    # Casts were all the worker did: it stops.
+                    if (-not (Stop-TvWorker $DataRoot)) { throw 'The TV worker is busy. Try again.' }
+                    Remove-TvCovers $DataRoot
+                    Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired)
+                } elseif (Test-TvWorkerRunning $DataRoot) {
+                    # The worker notices the switch within about 2 s and drops
+                    # the cast and its key; Forget waits for that first.
+                    $deadline = [DateTime]::UtcNow.AddSeconds(6)
+                    while ([DateTime]::UtcNow -lt $deadline) {
+                        $seen = Read-TvCastStatus $DataRoot
+                        if ($null -ne $seen -and $seen.State -ceq 'off') { break }
+                        Start-Sleep -Milliseconds 200
+                    }
+                }
+                if ($Command -eq 'CastForget') { Remove-TvCastData $DataRoot; if (-not $Quiet) { Write-Output 'Casts are off and the cast key was removed.' } }
+                else { Publish-TvCastStatus $DataRoot off 0; if (-not $Quiet) { Write-Output 'Casts are off.' } }
             }
         }
     } finally {

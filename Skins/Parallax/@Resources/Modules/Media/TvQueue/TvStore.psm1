@@ -217,11 +217,13 @@ function New-TvSnapshot {
         [string]$Play = '', [long]$PositionMs = 0, [long]$PositionAtMs = 0, [long]$DurationMs = 0,
         [string]$UpNext = '', [string]$List = '', [int]$Total = 0,
         [AllowEmptyString()][string]$Notice = '', [AllowEmptyString()][string]$CurrentTitle = '', [string[]]$Titles = @(),
-        [AllowEmptyString()][string]$CurrentChannel = '', [int]$Cover = 0
+        [AllowEmptyString()][string]$CurrentChannel = '', [int]$Cover = 0,
+        # What a ready snapshot shows: the TV's own app, or a cast followed on the TV.
+        [ValidateSet('tv', 'cast')][string]$Source = 'tv'
     )
     return [pscustomobject]@{ State = $State; Observed = $Observed; ValidUntil = $ValidUntil; RetryAt = $RetryAt; Play = $Play; PositionMs = $PositionMs
         PositionAtMs = $PositionAtMs; DurationMs = $DurationMs; UpNext = $UpNext; List = $List; Total = $Total; Notice = $Notice; CurrentTitle = $CurrentTitle; Titles = [string[]]@($Titles)
-        CurrentChannel = $CurrentChannel; Cover = $Cover }
+        CurrentChannel = $CurrentChannel; Cover = $Cover; Source = $Source }
 }
 
 function ConvertTo-TvSnapshotText {
@@ -261,6 +263,9 @@ function ConvertTo-TvSnapshotText {
     $lines.Add('current_channel=' + (ConvertTo-TvHex $s.CurrentChannel))
     # The slot of the current video's thumbnail (tv.cover<n>.jpg), or empty.
     $lines.Add('cover=' + $(if ($s.Cover -gt 0) { [string]$s.Cover } else { '' }))
+    # Added for casts (stage 3, tv-cast-link): tv or cast while ready, else empty.
+    # A cast has no up next. A reader also takes a snapshot without this line.
+    $lines.Add('source=' + $(if ($ready) { $s.Source } else { '' }))
     # An empty title means not known (yet): the reader shows a placeholder.
     for ($index = 0; $index -lt $s.Titles.Count; $index++) { $lines.Add('title' + ($index + 1) + '=' + (ConvertTo-TvHex $s.Titles[$index])) }
     $text = ($lines -join "`n") + "`n"
@@ -365,6 +370,93 @@ function Request-TvStop { param([Parameter(Mandatory)][string]$Root); Write-TvFi
 function Test-TvStop { param([Parameter(Mandatory)][string]$Root); try { return [IO.File]::Exists((Get-TvRuntimePath $Root 'stop.request')) } catch { return $true } }
 function Clear-TvStop { param([Parameter(Mandatory)][string]$Root); $null = Remove-TvFile $Root 'stop.request' }
 
+# ------------------------------------------------------------------ casts (opt-in)
+# The cast key is the screen id a running cast app gives (getMdxSessionStatus)
+# and the Lounge token YouTube gives for it: together they can control that
+# cast. Sealed with DPAPI for this Windows account, never logged or shown. No
+# device name or address is stored: the device is found again each time.
+
+$script:CastEntropy = [Text.Encoding]::ASCII.GetBytes('Parallax.Media.YouTube.Cast.v1')
+# What Connections shows for casts (cast.status).
+$script:CastStates = @('off', 'searching', 'no_device', 'several', 'waiting', 'following', 'tv_app', 'no_key', 'error')
+
+function New-TvCastKey {
+    param([Parameter(Mandatory)][string]$ScreenId, [AllowEmptyString()][string]$LoungeToken = '')
+    return [pscustomobject]@{ Name = ''; PairedAt = (Get-TvUnixTime); DeviceId = [Guid]::NewGuid().ToString(); ScreenId = $ScreenId; LoungeToken = $LoungeToken }
+}
+
+function Save-TvCastKey {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][object]$Key)
+    if ($Key.ScreenId.Length -lt 1 -or $Key.ScreenId.Length -gt 512 -or $Key.LoungeToken.Length -gt 4096) { throw 'Invalid cast key.' }
+    $record = [ordered]@{ v = 1; pairedAt = [long]$Key.PairedAt; deviceId = [string]$Key.DeviceId; screenId = [string]$Key.ScreenId; loungeToken = [string]$Key.LoungeToken }
+    Add-Type -AssemblyName System.Web.Extensions
+    $plain = $script:Utf8.GetBytes([Web.Script.Serialization.JavaScriptSerializer]::new().Serialize($record))
+    try { $sealed = [Security.Cryptography.ProtectedData]::Protect($plain, $script:CastEntropy, [Security.Cryptography.DataProtectionScope]::CurrentUser) }
+    finally { [Array]::Clear($plain, 0, $plain.Length) }
+    Write-TvFile $Root 'cast.dpapi' $sealed
+}
+
+function Read-TvCastKey {
+    # The cast key (Pairing-shaped, for New-TvSession), or $null. The token is
+    # empty until one was asked for. Never throws.
+    param([Parameter(Mandatory)][string]$Root)
+    try {
+        $path = Get-TvRuntimePath $Root 'cast.dpapi'
+        if (-not [IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 32768) { return $null }
+        $plain = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($path), $script:CastEntropy, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+        try { $json = $script:Utf8.GetString($plain) } finally { [Array]::Clear($plain, 0, $plain.Length) }
+        Add-Type -AssemblyName System.Web.Extensions
+        $parser = [Web.Script.Serialization.JavaScriptSerializer]::new()
+        $parser.RecursionLimit = 4
+        $record = $parser.DeserializeObject($json)
+        if ($record -isnot [Collections.IDictionary] -or $record['v'] -ne 1) { return $null }
+        foreach ($key in @('deviceId', 'screenId', 'loungeToken')) { if ($record[$key] -isnot [string]) { return $null } }
+        if ($record['screenId'].Length -lt 1 -or $record['screenId'].Length -gt 512 -or $record['loungeToken'].Length -gt 4096) { return $null }
+        $device = [Guid]::Empty
+        if (-not [Guid]::TryParse($record['deviceId'], [ref]$device)) { return $null }
+        return [pscustomobject]@{ Name = ''; PairedAt = [long]$record['pairedAt']; DeviceId = $record['deviceId']; ScreenId = $record['screenId']; LoungeToken = $record['loungeToken'] }
+    } catch { return $null }
+}
+
+function Set-TvCastIntent {
+    # The user's cast switch (Connections): on lets the worker look for casts.
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][bool]$Enabled)
+    Write-TvFile $Root 'cast.intent' ([Text.Encoding]::ASCII.GetBytes('PARALLAX_TV_CAST_V1|' + [int]$Enabled + "`n"))
+}
+
+function Test-TvCastIntent {
+    param([Parameter(Mandatory)][string]$Root)
+    try {
+        $path = Get-TvRuntimePath $Root 'cast.intent'
+        if (-not [IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 64) { return $false }
+        return ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path)) -ceq "PARALLAX_TV_CAST_V1|1`n")
+    } catch { return $false }
+}
+
+function Publish-TvCastStatus {
+    # One fixed word and a time for Connections: no names, addresses or ids.
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$State, [long]$ValidUntil = 0)
+    if ($State -cnotin $script:CastStates -or $ValidUntil -lt 0) { throw 'Invalid cast state.' }
+    Write-TvFile $Root 'cast.status' ([Text.Encoding]::ASCII.GetBytes("PARALLAX_TV_CASTSTATE_V1|$State|$ValidUntil`n"))
+}
+
+function Read-TvCastStatus {
+    param([Parameter(Mandatory)][string]$Root)
+    try {
+        $path = Get-TvRuntimePath $Root 'cast.status'
+        if (-not [IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 64) { return $null }
+        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path))
+        if ($text -cnotmatch '\APARALLAX_TV_CASTSTATE_V1\|([a-z_]+)\|([0-9]{1,12})\n\z' -or $Matches[1] -cnotin $script:CastStates) { return $null }
+        return [pscustomobject]@{ State = $Matches[1]; ValidUntil = [long]$Matches[2] }
+    } catch { return $null }
+}
+
+function Remove-TvCastData {
+    # Forget for casts: the switch, the sealed key and the state are removed.
+    param([Parameter(Mandatory)][string]$Root)
+    foreach ($name in @('cast.intent', 'cast.dpapi', 'cast.status')) { $null = Remove-TvFile $Root $name }
+}
+
 # ------------------------------------------------------------------ code stamp
 # A worker writes the stamp of the code it was started from. Resume (Media's
 # player loading) compares it with the files now on disk and restarts a worker
@@ -454,4 +546,5 @@ Export-ModuleMember -Function Get-TvUnixTime, Get-TvDataRoot, Resolve-TvPrivateP
     New-TvSnapshot, ConvertTo-TvSnapshotText, Publish-TvSnapshot, Read-TvSnapshotFields, Test-TvJpeg, Save-TvCover, Remove-TvCovers,
     Write-TvRequest, Read-TvRequest, Set-TvIntent, Test-TvIntent, Request-TvStop, Test-TvStop, Clear-TvStop, New-TvLaunchId, Test-TvLaunchId,
     Get-TvCodeStamp, Set-TvStampFile, Get-TvStampFile,
+    New-TvCastKey, Save-TvCastKey, Read-TvCastKey, Set-TvCastIntent, Test-TvCastIntent, Publish-TvCastStatus, Read-TvCastStatus, Remove-TvCastData,
     Write-TvDiagnostic, Get-TvSafeName

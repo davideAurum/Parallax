@@ -1379,7 +1379,8 @@ class SkinContractTests(unittest.TestCase):
         on=source_lines(folder/'VideoPreview1.inc')
         self.assertEqual(on.count('Disabled=1'),3)
         self.assertEqual(on.count('Measure=WebParser'),3)
-        for line in ('PlayerType=CoverWebAddress','Container=MeterCoverMask','Hidden=1','UpdateDivider=-1'):
+        for line in ('PlayerType=CoverWebAddress','[MeterCoverPreview]','[MeterCoverPreviewNext]','ImageAlpha=0',
+                     'Container=MeterCoverMask','Hidden=1','UpdateDivider=-1','UpdateDivider=1'):
             self.assertIn(line,on)
         script=(folder/'VideoPreview.lua').read_text(encoding='utf-8')
         self.assertIn("'https://i.ytimg.com/vi/' .. id .. '/mq' .. frame .. '.jpg'",script)

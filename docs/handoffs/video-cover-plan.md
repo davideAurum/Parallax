@@ -293,6 +293,12 @@ variants, repaint rule. In the developer copy (live video switched off there):
 the three frames downloaded and the cover area cycled through 3 distinct
 pictures. Untried: pause, a change of video, a video without frames, one column.
 
+**Fade added** at the user's request: each frame holds 1 s and the next comes in
+over 0.4 s (two image meters; the script runs every tick and redraws only while
+fading). It needs the fast tick, so with Title animation off the picture just
+changes. In the developer copy 27 distinct pictures were seen in 6 s of looks, in
+bursts about a second apart. Load not measured; the user has not judged it.
+
 ### Moving previews
 
 The user expects these hold what they really want. Two kinds exist, both only

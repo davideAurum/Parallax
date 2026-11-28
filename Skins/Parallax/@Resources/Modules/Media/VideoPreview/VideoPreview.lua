@@ -1,8 +1,10 @@
 -- Original Parallax cover preview: shows three still frames of the playing
--- YouTube video in turn, one per provider tick. WebParser measures do the
--- downloading; this script names the video and chooses the frame.
+-- YouTube video in turn, each fading into the next. WebParser measures do the
+-- downloading; this script names the video, chooses the frame and fades it in.
 local FRAMES = 3
-local video, ready, tick, shown
+-- Seconds each picture holds, and of that, how long it takes to come in.
+local HOLD, FADE = 1.0, 0.4
+local video, ready, turn, shown, changed, alpha
 
 local function text(name)
     local measure = SKIN:GetMeasure(name)
@@ -26,22 +28,53 @@ local function playing()
     return VideoId(text('MeasureCoverAddress')), number('MeasureState') == 1
 end
 
-local function show(frame)
-    if frame == shown then return end
-    shown = frame
-    if frame then
-        SKIN:Bang('!SetOption', 'MeterCoverPreview', 'ImageName', text('MeasurePreviewFrame' .. frame))
-        SKIN:Bang('!ShowMeter', 'MeterCoverPreview')
-    else
-        SKIN:Bang('!HideMeter', 'MeterCoverPreview')
-    end
+local function option(meter, name, value)
+    SKIN:Bang('!SetOption', meter, name, value)
+end
+
+local function redraw()
     SKIN:Bang('!UpdateMeter', 'MeterCoverPreview')
+    SKIN:Bang('!UpdateMeter', 'MeterCoverPreviewNext')
     SKIN:Bang('!Redraw')
 end
 
+local function hide()
+    if not shown then return end
+    shown, alpha = nil, nil
+    SKIN:Bang('!HideMeter', 'MeterCoverPreview')
+    SKIN:Bang('!HideMeter', 'MeterCoverPreviewNext')
+    redraw()
+end
+
+-- Brings `frame` in over the picture now showing, or over the still cover.
+local function change(frame, now)
+    if shown then
+        option('MeterCoverPreview', 'ImageName', text('MeasurePreviewFrame' .. shown))
+        SKIN:Bang('!ShowMeter', 'MeterCoverPreview')
+    end
+    shown, changed, alpha = frame, now, nil
+    option('MeterCoverPreviewNext', 'ImageName', text('MeasurePreviewFrame' .. frame))
+    SKIN:Bang('!ShowMeter', 'MeterCoverPreviewNext')
+end
+
+-- A skin ticking slower than this cannot fade: the picture just changes.
+local function canFade()
+    local interval = tonumber(SKIN:ParseFormula(SKIN:ReplaceVariables('#MediaTickInterval#')))
+    return interval ~= nil and interval <= 100
+end
+
+local function fade(now)
+    local part = canFade() and math.min(1, (now - changed) / FADE) or 1
+    local level = math.floor(255 * part + 0.5)
+    if level == alpha then return end
+    alpha = level
+    option('MeterCoverPreviewNext', 'ImageAlpha', tostring(level))
+    redraw()
+end
+
 local function request(id)
-    video, ready, tick = id, {}, 0
-    show(nil)
+    video, ready, turn = id, {}, 0
+    hide()
     for frame = 1, FRAMES do
         local measure = 'MeasurePreviewFrame' .. frame
         if id then
@@ -61,14 +94,14 @@ function Ready(frame)
 end
 
 function Initialize()
-    video, ready, tick, shown = nil, {}, 0, nil
+    video, ready, turn, shown, changed, alpha = nil, {}, 0, nil, 0, nil
 end
 
 function Update()
     local id, moving = playing()
     if id ~= video then request(id) end
     if not video or not moving then
-        show(nil)
+        hide()
         return 'still'
     end
     local available = {}
@@ -76,11 +109,15 @@ function Update()
         if ready[frame] then available[#available + 1] = frame end
     end
     if #available == 0 then
-        show(nil)
+        hide()
         return 'waiting'
     end
-    tick = tick % #available + 1
-    -- The same path can hold a new picture, so a lone frame is shown once.
-    show(available[tick])
-    return 'frame ' .. available[tick]
+    local now = os.clock()
+    if not shown or now - changed >= HOLD then
+        turn = turn % #available + 1
+        -- A lone frame stays as it is rather than fading into itself.
+        if available[turn] ~= shown then change(available[turn], now) end
+    end
+    fade(now)
+    return 'frame ' .. shown
 end

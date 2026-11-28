@@ -1,5 +1,5 @@
 ; Cover preview on (MediaCoverPreview=1): while a YouTube video plays, the cover
-; cycles three still frames from it. The video's id comes from the player
+; cycles three still frames from it, each fading into the next. The video's id comes from the player
 ; plugin's cover address; the frames are fetched once per video from YouTube's
 ; thumbnail host (undocumented addresses; a video without them keeps its cover).
 [MeasureCoverAddress]
@@ -52,9 +52,11 @@ UpdateDivider=#MediaLegacyDivider#
 Measure=Script
 ScriptFile=#@#Modules\Media\VideoPreview\VideoPreview.lua
 Group=ParallaxIdlePause
-UpdateDivider=#MediaLegacyDivider#
+; Every tick, for the fade; it redraws only while a picture is changing.
+UpdateDivider=1
 
-; Drawn in the cover's rounded mask, above the still thumbnail.
+; Drawn in the cover's rounded mask, above the still thumbnail: the picture
+; being left, and the one fading in over it.
 [MeterCoverPreview]
 Meter=Image
 Container=MeterCoverMask
@@ -66,3 +68,16 @@ PreserveAspectRatio=(1+#MediaCoverZoom#)
 Group=ParallaxIdleFreeze
 Hidden=1
 UpdateDivider=-1
+
+[MeterCoverPreviewNext]
+Meter=Image
+Container=MeterCoverMask
+X=0
+Y=0
+W=#MediaCoverSize#
+H=#MediaCoverSize#
+PreserveAspectRatio=(1+#MediaCoverZoom#)
+Group=ParallaxIdleFreeze
+Hidden=1
+UpdateDivider=-1
+ImageAlpha=0

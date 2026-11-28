@@ -297,19 +297,74 @@ static class Program
             if (!browsers.Contains(process)) return true;
             StringBuilder s = new StringBuilder(512); Native.GetWindowText(h, s, s.Capacity);
             string title = s.ToString();
-            bool isPip = title.Equals("Picture in picture", StringComparison.OrdinalIgnoreCase) || title.Equals("Picture-in-Picture", StringComparison.OrdinalIgnoreCase);
+            bool isPip = title.Replace('-', ' ').Equals("picture in picture", StringComparison.OrdinalIgnoreCase);
             if (pip ? isPip : title.Contains("YouTube")) { found = h; Console.WriteLine("source: a {0} window", process); return false; }
             return true;
         }, IntPtr.Zero);
         return found;
     }
 
+    // The user opens picture-in-picture first. Shows that small window whole in
+    // the square and puts it, and the browser behind it, through the cases that
+    // matter: the browser minimized, the little window covered or pushed aside.
+    static void Pip()
+    {
+        IntPtr src = Find(true), main = Find(false);
+        if (src == IntPtr.Zero) { Console.WriteLine("No picture-in-picture window found."); return; }
+        Rectangle home = WindowBounds(src);
+        Screen on = Screen.FromHandle(src);
+        Screen show = Screen.AllScreens.FirstOrDefault(s => s.DeviceName != on.DeviceName) ?? on;
+        Rectangle area = show.WorkingArea;
+        RectangleF all = new RectangleF(0, 0, 1, 1);
+        using (Panel0 cover = new Panel0(new Rectangle(area.Right - Side - 24, area.Bottom - Side - 24, Side, Side), true))
+        {
+            cover.Show(); cover.PaintLayered(255); Pump(300);
+            using (Thumb t = new Thumb(cover.Handle, src))
+            {
+                Console.WriteLine("register 0x{0:X8}, window {1}x{2}, source {3}", t.Error, home.Width, home.Height, t.SourceSize());
+                t.Show(Side, all, false); Pump(500);
+                Console.WriteLine("as it is:              " + Watch(cover, 6000));
+                Console.WriteLine("load, 8 s:             " + Load(8));
+                if (main == IntPtr.Zero) Console.WriteLine("browser minimized:     skipped, no window with a YouTube tab in front");
+                else
+                {
+                    bool zoomed = Native.IsZoomed(main);
+                    try { Native.ShowWindow(main, 7); Pump(3000); Console.WriteLine("browser minimized:     " + Watch(cover, 10000)); }
+                    finally { Native.ShowWindow(main, 4); if (zoomed) Native.ShowWindow(main, 3); }
+                    Pump(1500);
+                }
+                using (Panel0 lid = new Panel0(home, false, true))
+                {
+                    lid.Show(); Native.SetWindowPos(cover.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+                    Pump(2000);
+                    Console.WriteLine("little window covered: " + Watch(cover, 10000));
+                }
+                try
+                {
+                    // All but a 4 px sliver beyond the right edge of every screen.
+                    int edge = Screen.AllScreens.Max(s => s.Bounds.Right);
+                    Native.SetWindowPos(src, IntPtr.Zero, edge - 4, home.Top, 0, 0, 0x15);
+                    Pump(2000);
+                    Console.WriteLine("pushed off screen:     {0} (window now at x={1})", Watch(cover, 8000), WindowBounds(src).X);
+                    Native.SetWindowPos(src, IntPtr.Zero, home.Left, home.Top, home.Width * 3 / 2, home.Height * 3 / 2, 0x14);
+                    Pump(2000);
+                    t.Show(Side, all, false);
+                    Console.WriteLine("resized:               source {0}; {1}", t.SourceSize(), Watch(cover, 4000));
+                }
+                finally { Native.SetWindowPos(src, IntPtr.Zero, home.Left, home.Top, home.Width, home.Height, 0x14); }
+                Pump(500); t.Show(Side, all, false);
+                Console.WriteLine("The cover stays 30 s more: look at it, and switch tabs if you like.");
+                Console.WriteLine("last 30 s:             " + Watch(cover, 30000));
+            }
+        }
+    }
+
     // The user starts a video first. The script covers, resizes and minimizes
     // that one window, then puts it back.
-    static void Browser(bool pip, RectangleF crop)
+    static void Browser(RectangleF crop)
     {
-        IntPtr src = Find(pip);
-        if (src == IntPtr.Zero) { Console.WriteLine(pip ? "No picture-in-picture window found." : "No browser window with a YouTube tab in front found."); return; }
+        IntPtr src = Find(false);
+        if (src == IntPtr.Zero) { Console.WriteLine("No browser window with a YouTube tab in front found."); return; }
         Native.RECT home; Native.GetWindowRect(src, out home);
         bool zoomed = Native.IsZoomed(src);
         // Prefer a screen the source is not on.
@@ -334,28 +389,25 @@ static class Program
                 }
                 Pump(1500);
                 Console.WriteLine("uncovered:       " + Watch(cover, 4000));
-                if (!pip)
+                try
                 {
-                    try
-                    {
-                        if (zoomed) Native.ShowWindow(src, 4);
-                        Native.SetWindowPos(src, IntPtr.Zero, home.L, home.T, home.W * 2 / 3, home.H * 2 / 3, 0x14);
-                        Pump(2000);
-                        Console.WriteLine("browser resized: source now {0}; same crop fractions applied", t.SourceSize());
-                        t.Show(Side, crop, true);
-                        Console.WriteLine("                 " + Watch(cover, 4000));
-                        Native.ShowWindow(src, 7); Pump(3000);   // minimize without activating
-                        Console.WriteLine("minimized:       " + Watch(cover, 8000));
-                    }
-                    finally
-                    {
-                        Native.ShowWindow(src, 4);
-                        Native.SetWindowPos(src, IntPtr.Zero, home.L, home.T, home.W, home.H, 0x14);
-                        if (zoomed) Native.ShowWindow(src, 3);
-                    }
+                    if (zoomed) Native.ShowWindow(src, 4);
+                    Native.SetWindowPos(src, IntPtr.Zero, home.L, home.T, home.W * 2 / 3, home.H * 2 / 3, 0x14);
                     Pump(2000);
-                    Console.WriteLine("restored:        " + Watch(cover, 4000));
+                    Console.WriteLine("browser resized: source now {0}; same crop fractions applied", t.SourceSize());
+                    t.Show(Side, crop, true);
+                    Console.WriteLine("                 " + Watch(cover, 4000));
+                    Native.ShowWindow(src, 7); Pump(3000);   // minimize without activating
+                    Console.WriteLine("minimized:       " + Watch(cover, 8000));
                 }
+                finally
+                {
+                    Native.ShowWindow(src, 4);
+                    Native.SetWindowPos(src, IntPtr.Zero, home.L, home.T, home.W, home.H, 0x14);
+                    if (zoomed) Native.ShowWindow(src, 3);
+                }
+                Pump(2000);
+                Console.WriteLine("restored:        " + Watch(cover, 4000));
                 Console.WriteLine("The cover stays 20 s more: look at it, or switch tabs and watch it.");
                 t.Show(Side, crop, true);
                 Console.WriteLine("last 20 s:       " + Watch(cover, 20000));
@@ -411,8 +463,8 @@ static class Program
             crop = new RectangleF(c[0], c[1], c[2], c[3]);
         }
         if (mode == "synthetic") Synthetic();
-        else if (mode == "browser") Browser(false, crop);
-        else if (mode == "pip") Browser(true, crop);
+        else if (mode == "browser") Browser(crop);
+        else if (mode == "pip") Pip();
         else if (mode == "cover") Cover();
         else { Console.WriteLine("usage: VideoCoverTrial synthetic | browser [x,y,w,h] | pip | cover"); return 2; }
         return 0;

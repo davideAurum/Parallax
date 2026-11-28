@@ -30,7 +30,18 @@
     };
   }
 
+  // The shuffle switch has been seen to carry aria-pressed; finding it by an English label is a
+  // guess. Only booleans leave this function, never the labels.
+  function readToggles(el) {
+    return Array.from(el.querySelectorAll('button[aria-pressed]'), (button) => ({
+      shuffle: /shuffle/i.test(button.getAttribute('aria-label') || button.getAttribute('title') || ''),
+      pressed: button.getAttribute('aria-pressed') === 'true'
+    }));
+  }
+
   function readPanel(el) {
+    const toggles = readToggles(el);
+    const shuffles = toggles.filter((t) => t.shuffle);
     // A music video's hidden "counterpart" version sits beside the primary one; skip it.
     const items = Array.from(el.querySelectorAll(ITEM)).filter((i) => !i.closest('#counterpart')).map(readItem);
     const heading = el.querySelector('#header-contents h3 a') || el.querySelector('#header-contents h3') ||
@@ -44,6 +55,8 @@
       listId: linked ? linked.listId : null,
       title: text(heading),
       positionText: position ? position[0] : null,
+      shuffle: shuffles.length ? shuffles.some((t) => t.pressed) : null,
+      toggles,
       // Tag names only: tells us what the items are called if YouTube renamed them.
       childTags: list ? Array.from(new Set(Array.from(list.children, (c) => c.tagName.toLowerCase()))).slice(0, 10) : null,
       items

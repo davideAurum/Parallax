@@ -149,3 +149,45 @@ test('collect reads a hand-made page into a snapshot evaluate() accepts', () => 
   assert.strictEqual(r.confirmed, true);
   assert.doesNotThrow(() => buildReport({ snapshot, result: r, history: [] }, false));
 });
+
+test('shuffle on: no up next, even when the Next button agrees with the panel', () => {
+  const shuffled = (extra) => snap(Object.assign({
+    panels: [panel(['aaa', 'bbb', 'ccc'], 'aaa', { shuffle: true })],
+    nextButton: { videoId: 'bbb' }, playerApi: { playlist: ['aaa', 'bbb', 'ccc'] }
+  }, extra));
+  const r = evaluate(shuffled());
+  assert.strictEqual(r.source, 'unavailable');
+  assert.match(r.detail, /shuffle/);
+  assert.deepStrictEqual(r.items, []);
+  const off = shuffled({ panels: [panel(['aaa', 'bbb'], 'aaa', { shuffle: false })] });
+  assert.deepStrictEqual(ids(evaluate(off)), ['bbb']);
+  const unread = shuffled({ panels: [panel(['aaa', 'bbb'], 'aaa', { shuffle: null })] });
+  assert.match(evaluate(unread).notes.join(' '), /shuffle switch could not be read/);
+});
+
+test('highlight on the wrong row: placed by the playing video only if the Next button confirms', () => {
+  const dragged = (next, order) => snap({
+    page: { isWatch: true, videoId: 'aaa', listId: null },
+    panels: [panel(order || ['aaa', 'bbb', 'ccc'], 'ccc', { listId: 'TLPQxyz' })], nextButton: { videoId: next }
+  });
+  const r = evaluate(dragged('bbb'));
+  assert.strictEqual(r.source, 'queue');
+  assert.strictEqual(r.current.videoId, 'aaa');
+  assert.deepStrictEqual(ids(r), ['bbb', 'ccc']);
+  assert.match(r.notes.join(' '), /highlight is on another row/);
+  assert.strictEqual(evaluate(dragged('ccc')).source, 'unavailable');
+  assert.strictEqual(evaluate(dragged(null)).source, 'unavailable');
+  assert.strictEqual(evaluate(dragged('bbb', ['aaa', 'bbb', 'aaa', 'ccc'])).source, 'unavailable');
+});
+
+test('collect reads the shuffle switch without keeping its label', () => {
+  const toggle = (label, pressed) => fake({ 'aria-label': label, 'aria-pressed': pressed }, {});
+  const read = (buttons) => collect(
+    fake({}, { 'ytd-playlist-panel-renderer': [fake({}, { 'button[aria-pressed]': buttons })] }),
+    { href: 'https://www.youtube.com/watch?v=aaa' }, null, null).panels[0];
+  assert.strictEqual(read([toggle('Shuffle playlist', 'true')]).shuffle, true);
+  assert.strictEqual(read([toggle('Shuffle playlist', 'false'), toggle('Other', 'true')]).shuffle, false);
+  const unknown = read([toggle('Other', 'true')]);
+  assert.strictEqual(unknown.shuffle, null);
+  assert.deepStrictEqual(unknown.toggles, [{ shuffle: false, pressed: true }]);
+});

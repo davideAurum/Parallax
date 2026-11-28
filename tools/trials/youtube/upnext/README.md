@@ -29,7 +29,7 @@ Needs Chrome 111 or later.
 3. Choose **Load unpacked** and select this folder (the one with
    `manifest.json`).
 4. **Reload every YouTube tab** that was already open.
-5. Pin **YouTube Up next (trial)** from the puzzle-piece menu.
+5. Pin **Parallax trial: YouTube Up next** from the puzzle-piece menu.
 
 To remove it, use **Remove** on `chrome://extensions`. After a code change, use
 the reload arrow there, then reload the YouTube tab.
@@ -44,7 +44,7 @@ came from:
 | `playlist panel` | The list beside the video (a playlist or a Mix; the line below says which). |
 | `queue` | The temporary queue made with **Add to queue**. |
 | `autoplay` | One video: what the page suggests playing next. |
-| `unavailable` | It could not tell. The line below says why. |
+| `unavailable` | It could not tell, or shuffle is on (the page then does not show what plays next). The line below says why. |
 
 It refreshes every 2 seconds while open. **Copy report** copies a diagnostic to
 paste back into the chat. By default it has no titles, channels, video ids or
@@ -70,13 +70,14 @@ First round (milestone M1):
 Second round (milestone M2):
 
 4. **Add to queue.** On a single video, use a suggestion's menu, **Add to
-   queue**, twice. Then remove one or drag to reorder. Also try it during a
-   playlist, if YouTube offers it there.
+   queue**, twice. Then remove one or drag to reorder. After a drag the list
+   should still start after the playing video. Also try it during a playlist, if
+   YouTube offers it there.
 5. **Miniplayer.** With a queue or playlist playing, go to the YouTube home page
    so the small player appears, and open the popup.
-6. **Shuffle.** Turn shuffle on in a playlist. Does the popup follow the order on
-   screen, and does the next video that actually plays match its first entry?
-   Turn it off again. Try loop on the last video too.
+6. **Shuffle.** Turn shuffle on in a playlist: the popup should read
+   `unavailable` and say shuffle is on. Turn it off again: the list should come
+   back with no warning about the shuffle switch. Try loop on the last video too.
 7. **Background tab.** Leave a playlist or Mix to advance at least once while
    another tab is in front, then come back and copy the report straight away.
 8. **Cast tab.** Cast a playlist from the YouTube player's Cast button to the TV.

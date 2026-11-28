@@ -1,8 +1,9 @@
 # YouTube Up next: trial write-up
 
 Goal `youtube-playback`, stage 1, lane `upnext-trial`. Live runs of 2026-11-27,
-Chrome 158 on this PC. **Go for local playback, with conditions; no queue during
-a Chrome cast.** See [Decision](#decision).
+Chrome 158 on this PC. **Go for local playback with shuffle off, with
+conditions; no up next with shuffle on or during a Chrome cast.** See
+[Decision](#decision).
 
 Trial code and steps: [tools/trials/youtube/upnext](../../tools/trials/youtube/upnext/README.md).
 
@@ -13,7 +14,9 @@ Trial code and steps: [tools/trials/youtube/upnext](../../tools/trials/youtube/u
 | Playlist, Mix, queue | `ytd-playlist-panel-renderer` items, in displayed order | Player's Next button and `getPlaylist()` order; a disagreement is shown |
 | Single video, end of a list | Player's Next button link and tooltip | `playerOverlays` autoplay entry in the page data, only if it names the playing video |
 | Autoplay on or off | `.ytp-autonav-toggle-button` `aria-checked` | none |
-| Page changes | `yt-navigate-start` / `yt-navigate-finish`, re-reading the DOM on demand | a highlighted item that is not the playing video reads `unavailable` |
+| Page changes | `yt-navigate-start` / `yt-navigate-finish`, re-reading the DOM on demand | none |
+| Which row is playing | The highlighted row | If the highlight is on another video, the playing video's own row, only when the Next button names the video after it; otherwise `unavailable` |
+| Shuffle | A header button with `aria-pressed`, picked by an English "Shuffle" label | on: `unavailable`; not found on a playlist: a warning |
 
 The names were written from memory; the results below say what has been seen to
 work. Not covered: Shorts, YouTube Music, `m.youtube.com`, embedded players, the
@@ -45,8 +48,45 @@ What this means for the product:
   message row, probably one unavailable video hidden (not confirmed).
 - Mixes are what the user listens to most, and a local Mix read correctly.
 
-Not shown: the extension's popup on a mid-playlist video or a single video, and a
-track change within a Mix.
+The user accepted these page reads in place of popup checks for the mid-playlist,
+song-change and single-video parts of M1. A track change within a Mix was not
+shown.
+
+## Shuffle and queue edits (M2)
+
+Not casting. Both were page reads in the user's Chrome while he watched, made by
+the main session; the extension's popup and decision rules did not read them.
+
+**Shuffle: the page's up next is wrong.** With shuffle on (its button had
+`aria-pressed="true"`), the panel, the player's `getPlaylist()` order and the
+Next button all kept the unshuffled order. Two presses of Next played other
+videos:
+
+| Predicted | Played |
+| --- | --- |
+| item 3 | item 15 |
+| item 16 | item 12 |
+
+The three sources agreeing with each other is therefore no evidence while shuffle
+is on. Shuffle was turned off again afterwards.
+
+**Queue editing: right, apart from the highlight.**
+
+| Step | What was seen |
+| --- | --- |
+| Add two videos to the queue | The panel was headed `Queue`; order and Next button right. |
+| Drag to reorder | Panel order and Next button right, but **the highlight moved to the wrong row**. |
+| Remove | Right. |
+| Press Next | The predicted queued video played. |
+
+The temporary queue was discarded with the tab. A reader that trusts only the
+highlight would report `unavailable` after a drag; match by the playing video too.
+
+**Trial extension 0.1.1** was changed to match: shuffle on reads `unavailable`,
+and a contradicted highlight is replaced by the playing video's row only when the
+Next button confirms it (so not on the last row). **Neither change has been run
+against YouTube.** Finding the shuffle button by its label is a guess; the report
+lists each header toggle's state so a miss can be seen.
 
 ## Getting the list to Rainmeter
 
@@ -120,8 +160,11 @@ controls, with no queue; the goal's primary endpoint was reworded to allow it.
 | Extension loads with no permissions and produces its report | seen working (Mix, end of playlist) |
 | Panel items, Next button, player order, page data | seen to agree, as in the M1 table |
 | Casting tab | the user's observations above; not a popup reading |
-| Add to queue, remove, reorder (the `queue` source) | **not checked**; its markers are still guesses |
-| Shuffle, loop | **not checked** |
+| Add to queue, drag to reorder, remove | page reads: right; highlight wrong after the drag |
+| Shuffle | page reads: **the page's order is wrong** |
+| The extension's own handling of shuffle and of the stale highlight | offline tests only; **not run live** |
+| Queue list ids (`TLPQ`/`TLGG`) | **not checked**; the `Queue` heading was seen |
+| Loop | **not checked** |
 | Ads | **not checked** |
 | List changes while the tab is in the background | **not checked** |
 | Miniplayer, Autoplay off | **not checked** |
@@ -135,19 +178,27 @@ and add it back only if a case needs it.
 
 ## Decision
 
-**Go** for stage 4's Up next on **local playback**: playlist, Mix and single
-video. **No-go** for Up next from the page during a Chrome cast.
+**Go** for stage 4's Up next on **local playback with shuffle off**: playlist,
+Mix, queue and single video. **No-go** for Up next from the page **with shuffle
+on** or during a Chrome cast.
 
 This go is weaker than the draft's own bar, which asked for a background-tab
 answer first. It rests on one Mix and one playlist end read by the extension,
-plus equivalent page reads, on one PC. Conditions for stage 4:
+plus equivalent page reads (the queue only that way), on one PC. Conditions for
+stage 4:
 
 1. **First, the background tab.** Music usually plays in a tab that is not in
    front. If the page stops updating its list there, revisit this go before
    building a helper.
-2. **Show no queue while casting.** The helper path needs a tested way to know
+2. **Detect shuffle and show no up next.** Test the detection live, including with
+   the miniplayer. Where a playlist's shuffle state cannot be read, show
+   `unavailable` (the trial only warns, so that a wrong guess at the button does
+   not hide everything during testing).
+3. **Show no queue while casting.** The helper path needs a tested way to know
    (the report records the remote overlay and whether the local video has a
    source; neither has been checked on a casting tab).
-3. Before shipping: queue edits, shuffle and ads checked. Until then, show
-   `unavailable` where the reading cannot be confirmed.
-4. Ask the user for the delivery route, and for how the extension is installed.
+4. **Do not rely on the highlight alone.** Place the list by the playing video,
+   confirmed as above, and test it after a drag.
+5. Before shipping: ads and loop checked. Until then, show `unavailable` where the
+   reading cannot be confirmed.
+6. Ask the user for the delivery route, and for how the extension is installed.

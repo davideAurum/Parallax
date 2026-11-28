@@ -14,7 +14,7 @@
   const unavailable = (reason) =>
     ({ source: 'unavailable', detail: reason, current: null, items: [], notes: [], confirmed: null, playerOrder: null });
 
-  // The queue markers (TLPQ/TLGG list ids, an English "Queue" heading) are unverified.
+  // The English "Queue" heading has been seen; the TLPQ/TLGG list ids are unverified.
   function listKind(listId, title) {
     if (/^(TLPQ|TLGG)/.test(listId || '') || title === 'Queue') return 'queue';
     if (/^RD/.test(listId || '')) return 'mix';
@@ -30,7 +30,12 @@
     });
     if (selected.length === 1) {
       const id = items[selected[0]].videoId;
-      if (currentId && id && id !== currentId) return { reason: 'the highlighted item is not the playing video (the panel may be out of date)' };
+      if (currentId && id && id !== currentId) {
+        return {
+          reason: 'the highlighted item is not the playing video (the panel may be out of date)',
+          playingAt: matching.length === 1 ? matching[0] : undefined
+        };
+      }
       return { index: selected[0] };
     }
     if (selected.length > 1) {
@@ -38,6 +43,16 @@
       return both.length === 1 ? { index: both[0] } : { reason: 'more than one item is highlighted' };
     }
     return matching.length === 1 ? { index: matching[0] } : { reason: 'could not tell which item in the list is playing' };
+  }
+
+  const firstPlayable = (items) => items.find((i) => i.videoId && !i.unplayable);
+
+  // A drag in the queue can leave the highlight on the wrong row. The playing video's own row is
+  // used instead only when the Next button names the video that follows it.
+  function confirmedRow(snapshot, items, at) {
+    if (at === undefined) return false;
+    const after = firstPlayable(items.slice(at + 1));
+    return Boolean(after && (snapshot.nextButton || {}).videoId === after.videoId);
   }
 
   // Whether the panel's items appear in the same relative order in the player's own list.
@@ -90,7 +105,12 @@
     };
     if (result.playerOrder === 'different') result.notes.push("The player's own list is in a different order from the panel.");
 
-    const first = upcoming.find((i) => i.videoId && !i.unplayable);
+    // null: looked for the switch and did not find it. Mixes and queues are assumed to have none.
+    if (kind === 'playlist' && panel.shuffle === null) {
+      result.notes.push('The shuffle switch could not be read; if shuffle is on, this order is wrong.');
+    }
+
+    const first = firstPlayable(upcoming);
     if (first) {
       if (button.videoId) {
         result.confirmed = button.videoId === first.videoId;
@@ -132,10 +152,19 @@
     const rank = (p) => (page.listId && p.listId === page.listId ? 0 : p.where === (page.isWatch ? 'watch' : 'miniplayer') ? 1 : 2);
     usable.sort((a, b) => rank(a) - rank(b));
 
+    // With shuffle on, the panel, the player's list and the Next button all kept the unshuffled
+    // order while other videos played, so none of them can be shown or used as a cross-check.
+    if (usable.some((p) => p.shuffle === true)) return unavailable('shuffle is on: the page does not show what plays next');
+
     let reason = null;
     for (const panel of usable) {
       const found = currentIndex(panel.items, currentId);
       if (found.index !== undefined) return fromPanel(snapshot, panel, found.index, currentId);
+      if (confirmedRow(snapshot, panel.items, found.playingAt)) {
+        const result = fromPanel(snapshot, panel, found.playingAt, currentId);
+        result.notes.push('The highlight is on another row; the list is placed by the playing video.');
+        return result;
+      }
       reason = reason || found.reason;
     }
     if (reason) return unavailable(reason);
@@ -206,7 +235,7 @@
       panels: (s.panels || []).map((p) => {
         const out = {
           where: p.where, visible: p.visible, list: listPrefix(p.listId), position: p.positionText,
-          headingIsQueue: p.title === 'Queue', itemCount: p.items.length,
+          headingIsQueue: p.title === 'Queue', itemCount: p.items.length, shuffle: p.shuffle, toggles: p.toggles,
           selectedAt: p.items.map((i, n) => (i.selected ? n : -1)).filter((n) => n >= 0),
           first: p.items.slice(0, 5).map(item), childTags: p.childTags
         };

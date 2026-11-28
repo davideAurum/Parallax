@@ -37,6 +37,8 @@ function Suite.run(sourcePath)
         local lines = { 'PARALLAX_TV_V1' }
         for _, key in ipairs({ 'state', 'observed', 'valid_until', 'retry_at', 'play', 'position_ms', 'position_at_ms',
             'duration_ms', 'upnext', 'list', 'total', 'count', 'notice', 'current_title' }) do lines[#lines + 1] = key .. '=' .. f[key] end
+        -- A stage 3 worker adds these two; tests of older snapshots leave them out.
+        if f.current_channel then lines[#lines + 1] = 'current_channel=' .. f.current_channel; lines[#lines + 1] = 'cover=' .. (f.cover or '') end
         for index, title in ipairs(titles) do lines[#lines + 1] = 'title' .. index .. '=' .. hex(title) end
         return table.concat(lines, '\n') .. '\n'
     end
@@ -64,8 +66,13 @@ function Suite.run(sourcePath)
         function skin:GetMeasure(name)
             st.measures[name] = true
             local key = ({ MeasureConnection = 'connection', MeasurePlayer = 'player', MeasureTitle = 'title',
-                MeasureSourceArtist = 'artist', MeasureState = 'state' })[name]
+                MeasureSourceArtist = 'artist', MeasureState = 'state', MeasureReportedState = 'reported' })[name]
             if key then return { GetValue = function() return st.track[key] end, GetStringValue = function() return st.track[key] end } end
+            -- Media's player card, where a test gives one: its packed value.
+            if name == 'MeasureTvCard' then
+                if not o.card then return nil end
+                return { GetStringValue = function() return st.card end, GetValue = function() return 0 end }
+            end
             equal(name, 'MeasureQueueControl', 'only known measures are looked up')
             return {}
         end
@@ -269,6 +276,152 @@ function Suite.run(sourcePath)
         st.files['SYN\\Parallax\\Media\\YouTube\\tv.snapshot'] = tvsnap(nil, { 'From the standard folder' })
         env.Update()
         equal(st.texts.MeterQueueRow1, 'From the standard folder', 'the standard folder is LOCALAPPDATA\\Parallax\\Media\\YouTube')
+    end)
+    scenario('the TV snapshot carries the channel, thumbnail and position for the card', function()
+        local value = Reader.parseTv(tvsnap({ current_channel = hex('A channel'), cover = '2' }, { 'One' }), 1001)
+        check(value ~= nil, 'a stage 3 snapshot parses')
+        equal(value.channel, 'A channel'); equal(value.cover, 2); equal(value.rows[1].title, 'One', 'rows follow the two new lines')
+        equal(value.position_ms, 12000); equal(value.position_at_ms, 1000000000); equal(value.duration_ms, 200000)
+        local old = Reader.parseTv(tvsnap(nil, { 'One' }), 1001)
+        equal(old.channel, nil, 'an older worker names no channel'); equal(old.cover, nil)
+        equal(Reader.parseTv(tvsnap({ current_channel = '', upnext = 'unknown' }), 1001).cover, nil, 'an empty slot is no thumbnail')
+        local bad = {
+            tvsnap({ current_channel = hex('x'), cover = '3' }, { 'r' }), tvsnap({ current_channel = hex('x'), cover = 'a' }, { 'r' }),
+            tvsnap({ current_channel = 'Z1' }, { 'r' }),
+            (tvsnap({ current_channel = hex('x'), cover = '1' }, { 'r' }):gsub('cover=1\n', '')),
+            (stopped('offline'):gsub('current_title=\n', 'current_title=\ncurrent_channel=41\ncover=\n')),
+            (stopped('offline'):gsub('current_title=\n', 'current_title=\ncurrent_channel=\ncover=1\n')),
+        }
+        for index, data in ipairs(bad) do equal(Reader.parseTv(data, 1001), nil, 'malformed card fields ' .. index .. ' rejected') end
+        equal(Reader.parseTv((stopped('offline'):gsub('current_title=\n', 'current_title=\ncurrent_channel=\ncover=\n')), 1001).state, 'offline',
+            'a stage 3 nonready snapshot with empty fields')
+        local playing = Reader.parseTv(tvsnap({ upnext = 'unknown' }), 1001)
+        local at, length = Reader.tvPosition(playing, 1000000 + 5)
+        equal(at, 17, 'a playing video advances with the clock'); equal(length, 200)
+        equal(Reader.tvPosition(playing, 1000000 + 999), 200, 'never past the end')
+        equal(Reader.tvPosition(Reader.parseTv(tvsnap({ play = 'paused', upnext = 'unknown' }), 1001), 1000000 + 5), 12, 'a paused one holds')
+    end)
+
+    scenario('one rule: this PC wins, else a playing TV, else what was shown last', function()
+        local function tv(play, upnext) return { state = 'ready', play = play, upnext = upnext or 'known' } end
+        local cases = {
+            -- previous, here, tv, expected, what
+            { nil, 'playing', tv('playing'), 'pc', 'something playing here wins over a playing TV' },
+            { 'tv', 'playing', tv('playing'), 'pc', 'and takes the card back' },
+            { nil, 'loaded', tv('playing'), 'tv', 'a playing TV beats a paused PC' },
+            { 'pc', 'none', tv('ad'), 'tv', 'an ad plays too' },
+            { 'tv', 'loaded', tv('paused'), 'tv', 'pausing the TV from the card does not flip to a paused PC' },
+            { 'tv', 'loaded', tv('loading'), 'tv', 'nor does a TV loading the next video' },
+            { 'pc', 'loaded', tv('paused'), 'pc', 'pausing on the PC with an idle TV does not flip' },
+            { nil, 'loaded', tv('paused'), 'pc', 'at load a paused PC keeps the card' },
+            { nil, 'none', tv('paused'), 'tv', 'at load with nothing here, a loaded TV shows' },
+            { 'pc', 'none', tv('paused'), 'tv', 'a PC with nothing at all gives way to a loaded TV' },
+            { 'tv', 'loaded', tv('paused', 'none'), 'pc', 'a TV with nothing loaded is never shown' },
+            { 'tv', 'none', nil, 'pc', 'nor one whose worker is gone' },
+            { 'tv', 'none', { state = 'no_screen' }, 'pc', 'nor one not ready' },
+        }
+        for _, case in ipairs(cases) do equal(Reader.screen(case[1], case[2], case[3]), case[4], case[5]) end
+    end)
+
+    local function card(o)
+        local st = { files = { [TV] = o.tv }, now = o.now or 1000001, track = o.track or IDLE }
+        local skin = {}
+        function skin:GetMeasure(name)
+            local key = ({ MeasureConnection = 'connection', MeasurePlayer = 'player', MeasureTitle = 'title',
+                MeasureState = 'state', MeasureReportedState = 'reported' })[name]
+            check(key ~= nil, 'the card reads only the player measures: ' .. tostring(name))
+            return { GetValue = function() return st.track[key] end, GetStringValue = function() return st.track[key] end }
+        end
+        function skin:Bang() error('the card bangs nothing') end
+        local function open(path, mode)
+            equal(mode, 'rb', 'the card only reads')
+            local data = st.files[path]
+            if not data then return nil, path .. ': No such file or directory', 2 end
+            return { read = function(_, n) return data:sub(1, n) end, close = function() return true end }
+        end
+        st.card = Reader.newCard({ skin = skin, open = open, now = function() return st.now end, tvPath = o.path or TV, getenv = forbidden })
+        st.fields = function()
+            local packed, out, at = st.card:update(), {}, 1
+            for index, name in ipairs(Reader.CARD_FIELDS) do
+                local stop = packed:find('\031', at, true)
+                out[name] = packed:sub(at, (stop or #packed + 1) - 1)
+                at = stop and stop + 1 or #packed + 1
+            end
+            return out, packed
+        end
+        return st
+    end
+
+    -- Card snapshots are observed at the card's clock (unix seconds near 1000000).
+    local function cs(overrides)
+        local o = { observed = 1000000, valid_until = 1000150, upnext = 'unknown' }
+        for key, value in pairs(overrides or {}) do o[key] = value end
+        return tvsnap(o)
+    end
+    scenario("the card's TV values", function()
+        local st = card({ tv = cs({ current_channel = hex('A channel'), cover = '1', position_at_ms = '1000000000' }) })
+        local f, packed = st.fields()
+        equal(#Reader.CARD_FIELDS, 7); equal(select(2, packed:gsub('\031', '')), 6, 'seven fields, six separators')
+        equal(f.screen, 'tv', 'nothing here: the card shows the TV'); equal(f.play, 'playing')
+        equal(f.title, 'Now on the TV'); equal(f.channel, 'A channel')
+        equal(f.cover, 'SYN\\YouTube\\tv.cover1.jpg', 'the thumbnail beside the snapshot')
+        equal(f.timing, '0:13 / 3:20', 'position advanced by the clock, and the length'); equal(f.progress, '6.50')
+        st.now = 1000061
+        f = st.fields()
+        equal(f.timing, '1:13 / 3:20')
+        st.files[TV] = cs({ current_title = '', duration_ms = 0, position_ms = 0 })
+        f = st.fields()
+        equal(f.title, 'Title unavailable', 'honest placeholders'); equal(f.channel, 'Channel unavailable', 'an older worker names no channel')
+        equal(f.cover, ''); equal(f.timing, '', 'no length yet: no time'); equal(f.progress, '0')
+        st.files[TV] = cs({ current_channel = hex('A channel'), cover = '2', duration_ms = 4000000 })
+        equal(st.fields().timing, '1:13 / 1:06:40', 'hours when needed')
+        st.track = { connection = 1, player = 'Spotify', title = 'Local', artist = 'A', state = 1, reported = 1 }
+        f = st.fields()
+        equal(f.screen, 'pc', 'something playing here takes the card'); equal(f.title, '', 'and no TV value is handed on')
+        st.track.state, st.track.reported = 2, 2
+        equal(st.fields().screen, 'tv', 'paused here while the TV plays: the TV')
+    end)
+
+    scenario('the card stays on what it showed last', function()
+        local st = card({ tv = cs({ play = 'paused' }), track = { connection = 1, player = 'Spotify', title = 'Local', artist = 'A', state = 2, reported = 2 } })
+        equal(st.fields().screen, 'pc', 'a paused PC and a paused TV: the PC, shown first')
+        st.files[TV] = cs({ play = 'playing' })
+        equal(st.fields().screen, 'tv', 'the TV starts playing')
+        st.files[TV] = cs({ play = 'paused' })
+        equal(st.fields().screen, 'tv', 'paused from the card: still the TV')
+        st.track.state = 1
+        equal(st.fields().screen, 'pc', 'the PC plays again')
+        st.track.state = 2
+        equal(st.fields().screen, 'pc', 'and paused stays')
+        st.now = 1000150
+        st.track = IDLE
+        equal(st.fields().screen, 'pc', 'an expired TV snapshot is never shown')
+        local missing = card({})
+        equal(missing.fields().screen, 'pc', 'no TV snapshot at all')
+        local odd = card({ path = 'SYN\\[x]\\tv.snapshot' })
+        odd.files['SYN\\[x]\\tv.snapshot'] = cs({ cover = '1', current_channel = '' })
+        equal(odd.fields().cover, '', 'a folder Rainmeter could misread gives no thumbnail path')
+    end)
+
+    scenario('the drawer follows the card', function()
+        local st = drawer({ tv = tvsnap(nil, eight), spotify = spotify({ { 'Spotify song', 'Artist' } }), card = true,
+            track = { connection = 1, player = 'Spotify', title = 'Local', artist = 'A', state = 2, reported = 2 } })
+        st.card = 'pc\031\031\031\031\031\0310'
+        st.reader:update()
+        equal(st.reader.source, 'spotify', 'the card shows the PC: so does the drawer, though the TV plays')
+        st.card = 'tv\031playing\031T\031C\031\031\0310'
+        st.reader:update()
+        equal(st.reader.source, 'tv', 'the card shows the TV: the drawer has its up next')
+        st.files[TV] = tvsnap({ upnext = 'none', total = 0 })
+        st.reader:update()
+        equal(st.reader.source, 'spotify', 'never TV rows the snapshot does not have')
+        local alone = drawer({ tv = tvsnap({ play = 'paused' }, eight), spotify = spotify({ { 'Spotify song', 'Artist' } }),
+            track = { connection = 1, player = 'Spotify', title = 'Local', artist = 'A', state = 2, reported = 2 } })
+        alone.reader:update()
+        equal(alone.reader.source, 'spotify', 'without a card the drawer applies the same rule: a paused PC keeps it')
+        local yt = drawer({ tv = tvsnap({ upnext = 'none', total = 0 }),
+            track = { connection = 1, player = 'YouTube', title = 'Local video', artist = 'C', state = 2, reported = 2 } })
+        equal(yt.reader:update(), 'YouTube up next is not available yet', 'a paused YouTube here says so too')
     end)
     return passed, cases
 end

@@ -1140,6 +1140,47 @@ function suite.run(sourcePath, optionsPath, playStatePath)
         check(idle.visible('MediaTrack', true) == false and idle.visible('MeterNoMedia') == true, 'no active media')
         check(idle.visible('MediaTv', true) == false, 'no TV meters')
     end)
+    scenario('play, pause and next act on the TV; previous, shuffle and repeat are greyed', function()
+        local f = fixture(withCard('tv', 'playing', '', '0:10 / 1:00'))
+        f.values.MeasureState.value = 2
+        f.values.MeasureShuffle.value, f.values.MeasureRepeat.value = 1, 1
+        f.env.Update()
+        check(f.symbol() == 'play', "the TV's state, not this PC's paused one")
+        check(f.strokeColor('MeterPlayPause') == '255,255,255' and f.option('MeterPlayPause', 'MouseActionCursor') == '1', 'play/pause works on the TV')
+        check(f.strokeColor('MeterNext') == '255,255,255' and f.option('MeterNext', 'MouseActionCursor') == '1', 'next works on the TV')
+        check(f.strokeColor('MeterPrevious') == '111,112,113' and f.option('MeterPrevious', 'MouseActionCursor') == '0', 'previous is greyed: no TV command')
+        for _, meter in ipairs({ 'MeterShuffle', 'MeterRepeat' }) do
+            check(f.option(meter, 'MouseActionCursor') == '0', meter .. ' is greyed on the TV')
+            check(f.option(meter, 'MediaTransportToggleFace'):find('Fill Color 25,26,27,255 ', 1, true) == 1, meter .. ' claims no state on the TV')
+        end
+        check(f.option('MeterRepeat', 'Shape8') == 'Rectangle 0,0,1,1 | Fill Color 0,0,0,0 | StrokeWidth 0', "no repeat-one stroke from this PC's player")
+        f.reset()
+        check(f.env.Control('PlayPause') == true and #f.calls() == 1, 'one bang per click')
+        local call = f.calls()[1]
+        check(call[1] == '!CommandMeasure' and call[2] == 'MeasureQueueStatus' and call[3] == "TvControl('pause')", 'a playing TV is asked to pause, through the drawer reader')
+        f.reset()
+        check(f.env.Control('Next') == true and f.calls()[1][3] == "TvControl('next')", 'next goes to the TV')
+        f.reset()
+        for _, command in ipairs({ 'Previous', 'Shuffle', 'Repeat', 'Bogus' }) do
+            check(f.env.Control(command) == false, command .. ' does nothing on the TV')
+        end
+        check(#f.calls() == 0, 'and sends nothing anywhere: not to this PC either')
+        f.values.MeasureTvCard.text = tvCard('tv', 'paused', '', '').text
+        f.env.Update()
+        check(f.symbol() == 'pause', 'a paused TV shows the paused art')
+        check(f.env.HoverPlayPause(true) == true and f.symbol() == 'stepForward', 'hover previews resume')
+        f.reset()
+        check(f.env.Control('PlayPause') == true and f.calls()[1][3] == "TvControl('play')", 'a paused TV is asked to play')
+        f.values.MeasureTvCard.text = tvCard('tv', 'ended', '', '').text
+        f.env.Update()
+        f.reset()
+        check(f.env.Control('PlayPause') == true and f.calls()[1][3] == "TvControl('play')", 'an ended or loading TV is asked to play')
+        f.values.MeasureTvCard.text = tvCard('pc', '', '', '').text
+        f.env.HoverPlayPause(false)
+        f.env.Update()
+        f.reset()
+        check(f.env.Control('Previous') == true and f.calls()[1][2] == 'MeasureConnection' and f.calls()[1][3] == 'Previous', "back on this PC: this PC's player again")
+    end)
     return passed, cases
 end
 

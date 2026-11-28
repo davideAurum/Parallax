@@ -423,6 +423,30 @@ function Suite.run(sourcePath)
             track = { connection = 1, player = 'YouTube', title = 'Local video', artist = 'C', state = 2, reported = 2 } })
         equal(yt.reader:update(), 'YouTube up next is not available yet', 'a paused YouTube here says so too')
     end)
+    scenario("the card's transport asks the worker once per click", function()
+        local st = drawer({ tv = tvsnap(nil, eight), card = true })
+        st.card = 'tv\031playing\031T\031C\031\031\0310'
+        st.reader:update()
+        check(st.reader:tvControl('pause'), 'pause is taken')
+        equal(st.files[REQUEST], 'PARALLAX_TV_REQUEST_V1|pause|0|0|1001\n', 'one request: a fixed word and the time, no ids')
+        equal(st.renames, 1, 'written once, by a rename; never resent')
+        st.reader:update(); st.reader:update()
+        equal(st.renames, 1, 'updates resend nothing')
+        check(st.reader:tvControl('next')); equal(st.files[REQUEST], 'PARALLAX_TV_REQUEST_V1|next|0|0|1001\n', 'a newer click replaces an unread one')
+        check(st.reader:tvControl('play')); equal(st.files[REQUEST], 'PARALLAX_TV_REQUEST_V1|play|0|0|1001\n')
+        st.files[REQUEST] = nil
+        for _, word in ipairs({ 'previous', 'jump', 'refresh', 'Pause', "pause')" }) do
+            equal(st.reader:tvControl(word), false, word .. ' is not a card command')
+        end
+        st.card = 'pc\031\031\031\031\031\0310'
+        equal(st.reader:tvControl('pause'), false, 'nothing goes to the TV while the card shows this PC')
+        st.card = 'tv\031playing\031T\031C\031\031\0310'
+        st.files[TV] = stopped('no_screen')
+        equal(st.reader:tvControl('pause'), false, 'nor to a TV that is not ready')
+        equal(st.files[REQUEST], nil, 'no request was written')
+        local off = drawer({ tvOn = false, tv = tvsnap(nil, eight) })
+        equal(off.reader:tvControl('pause'), false, 'a drawer without TvQueue writes nothing')
+    end)
     return passed, cases
 end
 

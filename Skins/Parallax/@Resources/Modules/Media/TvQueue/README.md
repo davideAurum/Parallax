@@ -1,6 +1,6 @@
 # Optional TV queue (YouTube on the TV)
 
-Goal `youtube-playback`, stage 2. Media's drawer reads the snapshot (`QueueReader.lua`) and Connections has the TV row; nothing touches the network until a TV is paired or the worker is started.
+Goal `youtube-playback`, stage 2. Media's drawer reads the snapshot (`QueueReader.lua`). The Connections row and the resume on Media load are prepared but wait for their launch allowlist tests to be reviewed (`docs/handoffs/tv-queue-launch-surfaces.md`), so for now pair and start the worker from Windows PowerShell (below). Nothing touches the network until a TV is paired or the worker is started.
 
 Media's queue drawer is to show the up next of YouTube playing in the **TV's own
 app**, Mixes included. The TV is reached through YouTube's unofficial Lounge
@@ -109,7 +109,7 @@ Stop. Commands go on that same session, once each. When the screen leaves
 (`loungeScreenDisconnected`) it rejoins after at least 10 s; failures in a row
 wait 5, 10, 20 ... up to 300 s. Titles come from public oEmbed, one lookup per
 pass, only for the current video and the shown rows, remembered in memory only.
-A worker started from Rainmeter exits with it (`ProviderOwner.psm1`). It never
+A worker started from Rainmeter exits with it (`ProviderOwner.psm1`); one started from a shell runs until Stop. It never
 launches a process to poll.
 
 A jump sends `setPlaylist` with the clicked video, its index in the TV's list,
@@ -143,7 +143,7 @@ From this folder, with Windows PowerShell 5.1 as a normal user:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCore.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvWorker.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvReader.ps1   # needs an installed Rainmeter; runs its own isolated instance
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvLua.ps1      # drawer, Connections TV controller, resume; needs an installed Rainmeter, runs its own isolated instance
 ```
 
 All data is made up; HTTP goes only to a stand-in on 127.0.0.1. The tests do not

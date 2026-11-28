@@ -1,10 +1,11 @@
-# Developer-only synthetic Lua checks of Media's drawer showing the TV's up next
-# (QueueReader.lua with TvQueue on). Excluded from skin packaging. Copies the
-# reader into a fresh temp root and runs it in a separate Rainmeter instance with
-# its own absolute settings file and skin path: the live Rainmeter configuration
-# and the user's data folders are never read or written.
+# Developer-only synthetic Lua checks of the TV queue's skin side: Media's drawer
+# (QueueReader.lua with TvQueue on), Connections' TV row (TvConnections.lua) and
+# the resume on Media load (MediaLifecycle.lua). Excluded from skin packaging.
+# Copies the sources into a fresh temp root and runs them in a separate Rainmeter
+# instance with its own absolute settings file and skin path: the live Rainmeter
+# configuration and the user's data folders are never read or written.
 # Host: Windows PowerShell 5.1 and an installed Rainmeter (nothing is installed).
-#   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvReader.ps1
+#   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvLua.ps1
 [CmdletBinding()]
 param([string]$RainmeterPath = (Join-Path $env:ProgramFiles 'Rainmeter\Rainmeter.exe'))
 
@@ -12,10 +13,15 @@ $ErrorActionPreference = 'Stop'
 $testProcess = $null
 $sourcePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\Queue\QueueReader.lua'))
 $suiteSourcePath = Join-Path $PSScriptRoot 'TvReaderSuite.luatest'
+# Further pairs: production source, its copy's name, suite, its copy's name.
+$others = @(
+    @([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\Connections\TvConnections.lua')), 'TvConnections.lua', (Join-Path $PSScriptRoot 'TvConnectionsSuite.luatest'), 'TvConnectionsSuite.lua'),
+    @([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\MediaLifecycle.lua')), 'MediaLifecycle.lua', (Join-Path $PSScriptRoot 'TvLifecycleSuite.luatest'), 'TvLifecycleSuite.lua')
+)
 $tempParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $runRoot = [IO.Path]::GetFullPath((Join-Path $tempParent ('Parallax-TvReader-test-' + [Guid]::NewGuid().ToString('N'))))
 if ((Get-Item -LiteralPath $tempParent).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Temp parent must not be a junction.' }
-foreach ($required in @($RainmeterPath, $sourcePath, $suiteSourcePath)) {
+foreach ($required in @($RainmeterPath, $sourcePath, $suiteSourcePath) + @($others | ForEach-Object { $_[0]; $_[2] })) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Required installed executable or source is missing: $required. Nothing is installed by this runner." }
 }
 function Write-TestFile([string]$Path, [string]$Content) {
@@ -36,6 +42,10 @@ $bytes = [IO.File]::ReadAllBytes($sourcePath)
 if ($bytes.Length -lt 2 -or $bytes[0] -ne 0xFF -or $bytes[1] -ne 0xFE) { throw 'QueueReader must keep its UTF-16LE BOM.' }
 Write-TestFile $productionPath ([IO.File]::ReadAllText($sourcePath))
 Copy-Item -LiteralPath $suiteSourcePath -Destination $suitePath
+foreach ($pair in $others) {
+    Copy-Item -LiteralPath $pair[0] -Destination (Join-Path $runRoot $pair[1])
+    Copy-Item -LiteralPath $pair[2] -Destination (Join-Path $runRoot $pair[3])
+}
 $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
 Write-TestFile $iniPath @"
 [Rainmeter]
@@ -80,10 +90,17 @@ function Initialize() end
 function Update() return 0 end
 function AuditAndQuit()
     local ok, report = pcall(function()
-        local suite = dofile([=[$suitePath]=])
-        local count, cases = suite.run([=[$productionPath]=])
-        return 'PASS: '..count..' assertions in '..#cases..' synthetic TV drawer scenarios; '.._VERSION..'.\n'
-            ..table.concat(cases, '\n')..'\nReader SHA256: $sourceHash\n'
+        local total, lines = 0, {}
+        for _, pair in ipairs({ { [=[$suitePath]=], [=[$productionPath]=] },
+            { [=[$runRoot\TvConnectionsSuite.lua]=], [=[$runRoot\TvConnections.lua]=] },
+            { [=[$runRoot\TvLifecycleSuite.lua]=], [=[$runRoot\MediaLifecycle.lua]=] } }) do
+            local suite = dofile(pair[1])
+            local count, cases = suite.run(pair[2])
+            total = total + count
+            for _, line in ipairs(cases) do lines[#lines + 1] = line end
+        end
+        return 'PASS: '..total..' assertions in '..#lines..' synthetic TV skin scenarios; '.._VERSION..'.\n'
+            ..table.concat(lines, '\n')..'\nReader SHA256: $sourceHash\n'
     end)
     if not ok then report = 'FAIL: '..tostring(report)..'\n' end
     local file = assert(io.open([=[$resultPath]=], 'wb'))

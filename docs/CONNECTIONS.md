@@ -12,6 +12,7 @@ Inherit the [shared platform and bundling requirements](DEPENDENCIES.md#shared-r
 | Rainmeter's standard RunCommand plugin; Windows PowerShell 5.1 | Required for Disconnect and Sign in only; host/Windows components | One hidden launch per confirmed Disconnect; Sign in opens the helper's own console. If blocked, neither completes and the saved sign-in is unchanged. |
 | WebNowPlaying plugin 2.0.7.0 | Optional; bundled in the `.rmskin` | Only whether `Plugins\WebNowPlaying.dll` exists, looked up once per load. The plugin is not loaded here. |
 | IBM Plex Sans fonts | Bundled, skin-local; SIL OFL 1.1 | Panel typography. |
+| `Modules/Connections/TvConnections.lua`; Media's optional TV queue worker ([Media](modules/Media.md#dependencies)) | Bundled; optional; **not yet loaded by the panel** (2026-11-27) | The prepared TV row ([below](#youtube-on-the-tv-prepared-not-wired)). Until the panel includes it, nothing of it runs and the panel is unchanged. |
 
 The panel uses no network, account or third-party plugin of its own. Help opens the bundled queue guide, and Setup guide opens WebNowPlaying's page in the browser.
 
@@ -46,6 +47,24 @@ Sign in and Disconnect were in Media settings until 2026-11-25; Start, Stop and 
 | WebNowPlaying | `Plugin installed` or `Plugin missing`. Whether a player is connected is Media's to show. |
 | HWiNFO | `Running`, `Open Sensors` (running, but nothing is exported, which a closed Sensors window causes) or `Not running`. A frozen export is not detected here; CPU Meter detects it after a minute. |
 | Update check | `Daily, GitHub`, `Off` or `Custom`, as saved in Global Settings; a change there reloads this panel. The developer copy is made with its own check off and reads `Off in this copy` (2026-11-25; it read `Off`, which looked like a contradiction beside the release's Global Settings). |
+
+## YouTube on the TV (prepared, not wired)
+
+Goal `youtube-playback`, stage 2. The TV row is ready but not in the panel yet:
+it adds two launch actions (**Pair** opens `TvProvider.ps1 -Command Pair` in a
+visible console; **Start**, **Stop** and a confirmed **Forget** run it hidden through
+one dormant RunCommand host), and `Test-Connections.ps1` deliberately allows only
+the Spotify launches. Wiring it needs that allowlist reviewed and extended; the
+exact panel change is [a patch](handoffs/tv-queue-connections-row.patch) and the
+review notes are in [the handoff](handoffs/tv-queue-launch-surfaces.md).
+
+Its controller, `Modules/Connections/TvConnections.lua` (bundled, inert until the
+panel includes it), reads whether `YouTube\pairing.dpapi` exists (never its content)
+and the first 512 bytes of `YouTube\tv.snapshot` (state and expiry only; titles
+after the header are never read). States: `Not paired`, `Connected`, `TV app
+closed`, `Connecting`, `Offline`, `Unavailable`, `Pair again`, `Paired` (worker off
+or not running). Every text is a fixed string. Until it is wired, pair and control
+the worker from Windows PowerShell ([Media](modules/Media.md#youtube-on-the-tv-tv-queue-2026-11-27)).
 
 ## Data boundary
 

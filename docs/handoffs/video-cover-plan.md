@@ -100,7 +100,10 @@ not confirmed from Chrome). An earlier version of this note went on to expect a
 black cover. **That was wrong:** in a later run with a purchased film the user
 saw the movie on the cover ([below](#with-a-purchased-film-60-s)). So the low
 reading measured what a program can read, not what was on screen. Readings of a
-protected video therefore cannot verify the cover; only looking can.
+protected video therefore cannot verify the cover; only looking can. The user
+believes the earlier film, a free one, showed on the cover too, and that only
+the program reading was black. That fits every measurement; nobody watched the
+cover for it at the time.
 
 ### With an ordinary video, both windows measured
 
@@ -111,7 +114,8 @@ protected video therefore cannot verify the cover; only looking can.
 | PiP **minimized** by the user (54 s in; first recorded as closed) | The video left the cover. The user then saw that minimize **sends the video back to the Chrome tab**: it ends PiP (Chrome keeps a hidden, empty-handed window). Showing the thumbnail again is then expected. To get the window out of the way and keep the video on the cover, drag it almost off screen instead. |
 | Load while showing | 0.24% of one core; 91 MB working set, 74 MB private. |
 
-So the earlier low reading was the protected film, not the worker. Still
+So the earlier low reading came from how that film reads to a program, not
+from the worker. Still
 untested: dragging the panel, quitting a real Rainmeter, and how it looks to
 the user.
 

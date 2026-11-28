@@ -1,7 +1,7 @@
 ; Video cover on (MediaVideoCover=1): the ParallaxVideoCover plugin draws live
 ; video on this skin's own window, over the cover: the browser's
 ; picture-in-picture window, or else the video in the YouTube web app's window
-; (docs/handoffs/video-cover-plan.md). Two columns, a YouTube player, and not
+; (the Media module doc, "Video cover and cover preview"). Two columns, a YouTube player, and not
 ; under the Idle pause. Without the plugin Rainmeter logs that it cannot load and
 ; the cover stays as it was.
 [MeasureVideoCover]

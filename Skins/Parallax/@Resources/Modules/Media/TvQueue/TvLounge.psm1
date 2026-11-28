@@ -5,7 +5,7 @@
 #
 # The TV is reached through YouTube's unofficial "Lounge" remote-control API,
 # paired by the TV's "Link with TV code". Written for Parallax from protocol
-# facts recorded in docs/handoffs/youtube-tv-link.md; no code from GPL projects.
+# facts (sources listed in README.md beside this file); no code from GPL projects.
 # The API is undocumented: everything read here is parsed defensively and
 # anything unexpected is dropped, never guessed at.
 Set-StrictMode -Version Latest
@@ -122,8 +122,8 @@ function Get-TvEventFields {
 # ------------------------------------------------------------------ session
 
 function New-TvSession {
-    # One remote-control session. Events and commands both use it: in the trial
-    # a second session for commands left the listening one without events.
+    # One remote-control session. Events and commands both use it: in an early
+    # live test a second connection for commands left the listening one without events.
     param([Parameter(Mandatory)][object]$Pairing)
     return [pscustomobject]@{
         Pairing  = $Pairing
@@ -131,7 +131,7 @@ function New-TvSession {
         GSession = ''
         Aid      = -1L
         Rid      = 1
-        # The trial's commands, all obeyed, started at ofs 1 and counted up.
+        # Commands in early live tests started at ofs 1, counted up, and were obeyed.
         Ofs      = 1
     }
 }
@@ -649,10 +649,10 @@ function Close-TvPoll {
 # already running, getMdxSessionStatus are ever sent: Send-CastJson refuses
 # anything else, so nothing here launches an app, plays, pauses or changes the
 # volume. Play, pause and next go through the Lounge API with the cast key (the
-# cast app's screen id and its token), the route tried live in stage 1 (C).
-# Written for Parallax from docs/handoffs/youtube-tv-link.md and the sources in
-# tools/trials/youtube/tv-link/README.md (read for message names only); the
-# trial's code is not shipped. Nothing here runs until the worker calls it.
+# cast app's screen id and its token), a route obeyed in an early live test.
+# Written for Parallax from protocol facts; the sources listed in README.md
+# beside this file were read for names only. Nothing here runs until the worker
+# calls it.
 
 $script:CastNsConnection = 'urn:x-cast:com.google.cast.tp.connection'
 $script:CastNsHeartbeat = 'urn:x-cast:com.google.cast.tp.heartbeat'

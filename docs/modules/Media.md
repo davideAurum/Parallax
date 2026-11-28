@@ -1600,7 +1600,7 @@ Sources: [quota modes](https://developer.spotify.com/documentation/web-api/conce
 
 Experimental. With YouTube playing in the **TV's own YouTube app** and nothing
 playing on this PC, the queue drawer lists the TV's up next and a row click makes
-the TV jump there. Goal `youtube-playback`, stage 2; the setup, data and formats
+the TV jump there. The setup, data and formats
 and what early live tests showed are in the
 [TV queue README](../../Skins/Parallax/@Resources/Modules/Media/TvQueue/README.md).
 
@@ -1648,7 +1648,7 @@ unchanged.
 
 ### Player card on the TV (stage 3, 2026-11-28)
 
-Goal `youtube-playback`, stage 3, branch `feat/tv-player-card`. Needs the TV worker
+Needs the TV worker
 above paired and running; adds no launch surface, plugin or helper.
 
 - **One rule** (`QueueReader.screen`): something playing on this PC shows this PC;
@@ -1701,8 +1701,8 @@ rule, card values, drawer following the card, card commands, casting line,
 [live checks still open](#live-checks-still-open)), the
 look of the TV view in a running skin, album colors (they follow this PC's cover
 only). `Test-MediaTransport.ps1`, `Test-MediaNeverStarted.ps1` and
-`Test-MediaSettings.ps1` pass with the goal branch's fixture fix for stage 2's resume
-host applied (603d5bc); `Test-MediaSettings.ps1`'s synthetic provider gives the TV
+`Test-MediaSettings.ps1` pass with the fixtures neutralizing the TV resume
+host; `Test-MediaSettings.ps1`'s synthetic provider gives the TV
 meters empty stand-in measures, so no test reads the user's TV folder.
 
 **Unverified:** the drawer on the live desktop with the real TV (only synthetic
@@ -1713,7 +1713,7 @@ and appearance on a live desktop.
 
 ### Casts followed on the TV (stage 3, 2026-11-28)
 
-Goal `youtube-playback`, stage 3, lane `tv-cast-link`, added after the live try
+Added after the live try
 of 2026-11-27: during a Chrome cast the TV moved on after the first video while the
 casting tab (and so the card) stayed on the old title reading paused, and Next from
 Media advanced only the tab. Opt-in: **Connections > YouTube on the TV > Casts >

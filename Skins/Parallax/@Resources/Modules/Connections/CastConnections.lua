@@ -1,5 +1,5 @@
 -- Parallax Connections: the Casts row (a YouTube cast from Chrome, followed on
--- the TV; goal youtube-playback, stage 3). Off until the user turns it on here.
+-- the TV). Off until the user turns it on here.
 -- Reads only the switch file, whether a cast key file exists (never what is in
 -- it) and the worker's one-word cast state. No network, name, address, id or
 -- title; every text shown is one of the fixed strings below. Turn on, Turn off,

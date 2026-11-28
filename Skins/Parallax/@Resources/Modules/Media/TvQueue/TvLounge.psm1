@@ -643,7 +643,7 @@ function Close-TvPoll {
 }
 
 # ------------------------------------------------------------------ Cast (local network)
-# Casts from Chrome (opt-in; goal youtube-playback, stage 3). The TV is found on
+# Casts from Chrome (opt-in). The TV is found on
 # the home network by mDNS and read over the Google Cast v2 channel (TLS, port
 # 8009). Only CONNECT, GET_STATUS, PING, PONG and, to a YouTube app that is
 # already running, getMdxSessionStatus are ever sent: Send-CastJson refuses

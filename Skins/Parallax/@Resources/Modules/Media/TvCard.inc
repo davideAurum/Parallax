@@ -1,4 +1,4 @@
-; Media's player card on the TV (goal youtube-playback, stage 3). Media.ini only,
+; Media's player card on the TV. Media.ini only,
 ; through WebNowPlaying.inc: after the player's own measures (it reads this
 ; update's state) and before Media.lua, which shows the TV's meters
 ; (TvPlayerMeters.inc) instead of this PC's while the card shows the TV.

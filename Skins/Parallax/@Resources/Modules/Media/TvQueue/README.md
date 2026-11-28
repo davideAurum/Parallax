@@ -1,6 +1,6 @@
 # Optional TV queue (YouTube on the TV)
 
-Goal `youtube-playback`, stage 2. Media's drawer reads the snapshot (`QueueReader.lua`). Loading Media's player resumes a worker you started earlier and did not stop. Pair, Start, Stop and Forget are on the Connections panel's TV row (`docs/CONNECTIONS.md`), or run from Windows PowerShell (below). Nothing touches the network until a TV is paired or the worker is started.
+Media's drawer reads the snapshot (`QueueReader.lua`). Loading Media's player resumes a worker you started earlier and did not stop. Pair, Start, Stop and Forget are on the Connections panel's TV row (`docs/CONNECTIONS.md`), or run from Windows PowerShell (below). Nothing touches the network until a TV is paired or the worker is started.
 
 Media's queue drawer is to show the up next of YouTube playing in the **TV's own
 app**, Mixes included. The TV is reached through YouTube's unofficial Lounge

@@ -1,4 +1,4 @@
-; The player card's TV view (goal youtube-playback, stage 3): the TV's title,
+; The player card's TV view: the TV's title,
 ; channel, thumbnail, progress and time in the places of this PC's
 ; (PlayerMeters.inc), fed by the TvCard.inc measures. Media.lua shows these and
 ; hides this PC's text while the card shows the TV; the cover placeholder,

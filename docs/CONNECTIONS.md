@@ -51,7 +51,7 @@ Sign in and Disconnect were in Media settings until 2026-11-25; Start, Stop and 
 
 ## YouTube on the TV
 
-Goal `youtube-playback`, stage 2 (2026-11-27). One row, **TV app**, for Media's
+Added 2026-11-27. One row, **TV app**, for Media's
 optional [TV queue](modules/Media.md#youtube-on-the-tv-tv-queue-2026-11-27).
 
 - **Pair** (**Pair again** once paired) opens `TvProvider.ps1 -Command Pair` in a

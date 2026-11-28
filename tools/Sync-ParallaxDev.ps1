@@ -23,8 +23,8 @@ Settings > Developer does), Disable (unload the copy; its files stay), Reset (mo
 
 The refresh sends bangs to one Rainmeter only: the one running -RainmeterPath with the Rainmeter.ini in -SettingsPath
 (Parallax.Bang.psm1), so an isolated test instance never receives them. If others are running and that one cannot be
-identified, this fails. -NoRefresh writes the files and the comparison only. In parallel work only the integrator
-session runs this without -NoRefresh (docs\DEVMODE.md).
+identified, this fails. -NoRefresh writes the files and the comparison only; use it for work that runs in parallel
+with other use of the live Rainmeter (docs\DEVMODE.md).
 #>
 [CmdletBinding()]
 param(

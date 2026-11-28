@@ -1,4 +1,4 @@
-// Original Parallax trial plugin: draws another window on this skin's own window
+// Parallax's experimental video cover plugin (original code): draws another window on this skin's own window
 // as a DWM thumbnail, so it moves, layers and hides with the skin. The source is
 // the browser's picture-in-picture window, or else the video inside the YouTube
 // web app's window (its place followed through UI Automation). Built by

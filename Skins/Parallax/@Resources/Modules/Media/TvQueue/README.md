@@ -7,11 +7,10 @@ app**, Mixes included. The TV is reached through YouTube's unofficial Lounge
 remote-control API, paired by the TV's **Link with TV code**. The API is
 undocumented and can change without notice; everything read is parsed
 defensively and shown as an honest state when it is missing. A Chrome cast is
-a different screen and gives no up next (see
-[the trial write-up](../../../../../../docs/handoffs/youtube-tv-link.md)).
+a different screen and gives no up next.
 
-Written for Parallax from protocol facts recorded in that write-up. No code from
-GPL projects (pyytlounge) and none of the trial code was shipped as is.
+Written for Parallax from protocol facts: [what early live tests showed](#what-early-live-tests-showed)
+and the [sources](#sources). No code from GPL projects (pyytlounge).
 
 ## Files
 
@@ -166,7 +165,7 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
   asked of YouTube (`get_lounge_token_batch`) only at the first command.
 - **Commands.** While the snapshot shows the cast, `pause`, `play` and `next` from
   `tv.request` bind a Lounge session with the cast key, send the command once and
-  leave (the route obeyed live in stage 1). A refused key is asked for again from
+  leave (this route was obeyed in an early live test). A refused key is asked for again from
   the cast app; the command is not resent. `jump` says `queue_changed`, `refresh`
   asks the TV for its media status.
 - **On the card.** A followed cast counts as the TV (`QueueReader.castView`), with or
@@ -250,5 +249,57 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastLua.p
 ```
 
 All data is made up; HTTP and the Cast channel go only to stand-ins on 127.0.0.1, and discovery returns the stand-ins (no mDNS packet is sent). The tests do not
-show that the real API behaves the same: the live gate script is
-`tools/trials/youtube/tv-queue/Gate-TvQueue.ps1`.
+show that the real API behaves the same: that takes a live check on a real TV.
+
+## What early live tests showed
+
+Read-only and command tests of 2026-11-27, before the worker was written, against
+one smart TV. One short run on one device says nothing certain about other TVs or
+app versions.
+
+**The TV's own app (TV-code pairing).**
+
+- Events carry the video id, state, position and duration, never a title; titles
+  come from oEmbed. Pause, resume, seek and a skip made on the TV were reported.
+  No regular position updates were seen.
+- The screen left the session several times while the TV was in use and could be
+  joined again. Causes unknown.
+- During a Chrome cast this pairing sees nothing: the paired screen disconnects.
+- Starting a Mix (`setPlaylist` with the list and a video id), `pause` and `next`
+  were obeyed.
+- A command sent from a second connection left the listening one without events.
+  The cause is a guess; it is why the worker sends on the session it listens on.
+- One list reading held only the current video, about a minute after a Mix was
+  started by command.
+
+**A Chrome cast.**
+
+- Cast status on the local network gives player state, position, duration, video
+  id, title, artwork and the current index, but no queue items.
+- A session with the screen id asked from the cast app reports video, state,
+  position and duration, and obeyed `setPlaylist` (with a video id), `next`,
+  `pause` and `play`. It sends no list of ids, so there is no up next.
+- The casting Chrome page's list is not a substitute: the page and the TV drifted
+  apart, and the TV then played something other than the listed next entry.
+
+**Not tried:** a Cast speaker or display; `setPlaylist` with a list id alone;
+private playlists, shuffle and loop; queue edits from a phone; whether a cast key
+survives a new cast or a TV restart; how long a pairing or token lasts.
+
+## Sources
+
+The code is original. These were read for protocol facts only (endpoint,
+parameter, field and message names); no code was copied.
+
+| Source | License | Used for |
+|---|---|---|
+| [pyytlounge](https://github.com/FabioGNR/pyytlounge) (`wrapper.py`, `events.py`, `models.py`) | GPL-3.0 | Pairing, bind, long poll, framing, commands, event fields, state numbers |
+| [casttube](https://github.com/ur1katz/casttube) | MIT | Token request, bind, `setPlaylist` fields |
+| [yt-cast-receiver](https://github.com/patrickkfkan/yt-cast-receiver) (`Message.ts`, `Playlist.ts`) | MIT per its README; GitHub detects no license file | What a screen sends and reads |
+| [pychromecast](https://github.com/home-assistant-libs/pychromecast) (`controllers/youtube.py`) | MIT | `getMdxSessionStatus`, `mdxSessionStatus`, where `screenId` sits |
+| [node-castv2](https://github.com/thibauts/node-castv2) README | MIT | Cast framing, `CastMessage` fields |
+| [Cast media messages](https://developers.google.com/cast/docs/media/messages) | Google developer documentation | `GET_STATUS`, media status |
+| RFC 6762 / 6763 | IETF | mDNS query and records |
+
+pyytlounge is GPL-3.0: later work on this protocol must likewise be written
+independently of its code.

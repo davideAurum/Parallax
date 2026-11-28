@@ -1,4 +1,4 @@
-// Original Parallax trial: keeps track of where one element (the video) is inside
+// Original Parallax code: keeps track of where one element (the video) is inside
 // another window, through UI Automation. Everything that asks the other program
 // runs on this object's own thread: such calls can take a second or more and must
 // never stall Rainmeter.

@@ -79,7 +79,7 @@ user-selected Lucide metadata and playback icons are attributed below.
 | Casts followed on the TV — optional, opt-in, experimental (2026-11-28) | The TV queue's bundled files above (the Cast code is in `TvLounge.psm1`, the cast key in `TvStore.psm1`) and Connections' bundled `Modules/Connections/CastConnections.lua`; Windows PowerShell 5.1 and built-in .NET (TLS, DPAPI); a Google Cast device on the home network (tried: one smart TV) reachable from this PC on a private or link-local IPv4 address (mDNS on UDP 5353, the Cast channel on TCP 8009); network access to `www.youtube.com` for commands (the Lounge API with the cast key). No TV-code pairing needed, no account, plugin, download or third-party code. Data only in `%LOCALAPPDATA%\Parallax\Media\YouTube` (`cast.intent`, `cast.dpapi`, `cast.status`). | Off until **Connections > Casts > Turn on**. Then the same long-lived worker asks mDNS for Cast devices (once, then after 30 s, 60 s, 120 s, up to 5 min while none is found; again every 15 min when not following), keeps one read-only Cast channel per device (at most 4; PING every 5 s, receiver status every 20 s, media status every 5 s while following) and launches no process. It sends a device only CONNECT, GET_STATUS, PING, PONG and, to a YouTube app already running, `getMdxSessionStatus` (enforced in code). Cast devices use self-signed certificates: the worker accepts the device's certificate for that one TLS stream only (never process-wide), so the channel is encrypted but the device is not authenticated. Play, pause and next bind a Lounge session with the cast key, send once and leave; the token is asked of YouTube at the first command only. If no device is found the row says so and the card follows the normal rules; if the Cast channel or YouTube changes, the row shows `Unavailable` or `No cast key` and nothing is guessed. **Forget** (Casts row) removes the switch, the key and the state; the TV row's Forget also removes them. See [Casts followed on the TV](#casts-followed-on-the-tv-stage-3-2026-11-28). |
 | YouTube on the TV (TV queue) — optional, experimental (2026-11-27) | Bundled `TvQueue/TvProvider.ps1`, `TvLounge.psm1`, `TvStore.psm1` and the shared `ProviderOwner.psm1` owner lease; Windows PowerShell 5.1 and built-in .NET (DPAPI for the pairing); network access to `www.youtube.com` (YouTube's **unofficial, undocumented** Lounge remote API, and public oEmbed for titles); a TV whose YouTube app offers **Link with TV code**. No account sign-in, key, plugin, download or third-party code (written from protocol facts; nothing from GPL projects). Data only in `%LOCALAPPDATA%\Parallax\Media\YouTube` (current-user ACL). | Nothing runs until you pair (a visible console) or press Start. One long-lived opt-in worker holds one long poll to YouTube for the TV's events and sends commands on that same session; it steps every 250 ms locally (requests, Stop), launches no process to poll, backs off 5–300 s after failures and rejoins at least 10 s after the TV leaves. Titles: one oEmbed lookup per shown video, cached in memory only. The drawer reads `tv.snapshot` on its existing update; it shows the TV only while nothing plays on this PC. A row click writes `tv.request` (no process). If YouTube changes the API, the worker shows `error` and the drawer stays as it was. Since stage 3 the same oEmbed answer also gives the channel name, and the worker downloads the current video's thumbnail from YouTube's public thumbnail host (`i.ytimg.com`, `mqdefault.jpg`, one request per video, the video id only, no token; a JPEG of at most 256 KB) into one of two private slots, `tv.cover1.jpg` / `tv.cover2.jpg`, removed by Forget, Stop and a clean worker end; without it the card shows N/A. Loading the player (`Media.ini`) resumes a worker you started and did not stop, through one inert hidden host, `MeasureMediaTvResume`. Pair, Start, Stop and Forget are on the [Connections](../CONNECTIONS.md#youtube-on-the-tv) panel's TV row. See [YouTube on the TV](#youtube-on-the-tv-tv-queue-2026-11-27). |
 | Cover preview — optional, in development, off by default (`MediaCoverPreview=1`) | Network access to `i.ytimg.com` (YouTube's thumbnail host, undocumented frame addresses); the WebNowPlaying plugin's cover address; built-in `WebParser`. | Three small downloads per video, cycled once a second while it plays. Offline or without frames the normal cover stays. |
-| Live video cover — optional, in development, off by default (`MediaVideoCover=1`) | Our own `ParallaxVideoCover` plugin, 64-bit trial build, **not bundled**; browser picture-in-picture, or Chrome's installed YouTube web app (read through Windows UI Automation, which switches Chrome's accessibility support on). | Without the plugin Rainmeter logs that it cannot load and the cover stays. |
+| Live video cover — optional, in development, off by default (`MediaVideoCover=1`) | Our own `ParallaxVideoCover` plugin, an experimental 64-bit plugin, **not bundled**; [source](../../packaging/Plugins/ParallaxVideoCover/README.md), built with Visual Studio Build Tools (C++ workload); browser picture-in-picture, or Chrome's installed YouTube web app (read through Windows UI Automation, which switches Chrome's accessibility support on). | Without the plugin Rainmeter logs that it cannot load and the cover stays. |
 
 Both provider helpers require an explicit initial Start (or successful queue sign-in).
 They save private enabled intent and can resume once when their Media view loads
@@ -1601,8 +1601,8 @@ Sources: [quota modes](https://developer.spotify.com/documentation/web-api/conce
 Experimental. With YouTube playing in the **TV's own YouTube app** and nothing
 playing on this PC, the queue drawer lists the TV's up next and a row click makes
 the TV jump there. Goal `youtube-playback`, stage 2; the setup, data and formats
-are in the [TV queue README](../../Skins/Parallax/@Resources/Modules/Media/TvQueue/README.md),
-the trial evidence in [the TV link write-up](../handoffs/youtube-tv-link.md).
+and what early live tests showed are in the
+[TV queue README](../../Skins/Parallax/@Resources/Modules/Media/TvQueue/README.md).
 
 - **Pairing.** On the TV: YouTube > Settings > **Link with TV code**. Then
   **Pair** on the Connections panel (or `TvProvider.ps1 -Command Pair` in Windows
@@ -1633,7 +1633,7 @@ the trial evidence in [the TV link write-up](../handoffs/youtube-tv-link.md).
   off), `offline`, `pair_again`, `error`, `stopped`. Only `ready` with something
   loaded reaches the drawer.
 
-**Live gate (2026-11-27, one TV, the user and the main session):** pause, play,
+**Live gate (2026-11-27, one TV):** pause, play,
 next and a jump to the third listed row were each obeyed and reported on the
 listening session; the list kept its order after the jump; a pause from the TV
 remote arrived with no command sent. The list was a Mix whose id the `RD` prefix
@@ -1685,12 +1685,20 @@ above paired and running; adds no launch surface, plugin or helper.
   (`MediaAudioElsewhere`, set by Media.lua; `MeasureMediaAudioOnTv` in
   `DrawerCapture0.inc`). Signal here always shows the bars.
 
+**Checks allow its launch lines by name.** `Media.ini` alone declares the inert
+host `MeasureMediaTvResume`, above `[Variables]` so `MeasureMediaHeader` stays the
+last measure; `test_skin_contract.py` allows that third host there only.
+`MediaLifecycle.lua` resumes through it only when the intent file reads
+`PARALLAX_TV_INTENT_V1|1` and there is no stop barrier. The Connections launches
+are checked as described in [Connections](../CONNECTIONS.md#youtube-on-the-tv);
+changing the Pair button's action means changing `tools/Test-Parallax.ps1` too.
+
 **Offline checks:** `Test-TvCore.ps1`, `Test-TvWorker.ps1` (channel, thumbnail
 slots, one download per video, Forget), `Test-TvLua.ps1` (snapshot fields, the
 rule, card values, drawer following the card, card commands, casting line,
 `TvField.lua`), `tests/Test-Media.ps1` (TV view, controls, spectrum variable) and
-`Test-MediaHeader.ps1` (header, icon). **Not verified:** everything live (the
-checklist is [tv-player-card-live.md](../handoffs/tv-player-card-live.md)), the
+`Test-MediaHeader.ps1` (header, icon). **Not verified:** everything live (see
+[live checks still open](#live-checks-still-open)), the
 look of the TV view in a running skin, album colors (they follow this PC's cover
 only). `Test-MediaTransport.ps1`, `Test-MediaNeverStarted.ps1` and
 `Test-MediaSettings.ps1` pass with the goal branch's fixture fix for stage 2's resume
@@ -1761,7 +1769,104 @@ channel held for hours, whether the TV pushes media status (the worker also asks
 every 5 s), whether the Cast name matches the TV-code pairing's name, the TV's own
 app showing as a Cast app, commands with the cast key in this worker, the Casts
 row's look and text fit on a live desktop, and the restart after a real update.
-The live checklist is [tv-player-card-live.md](../handoffs/tv-player-card-live.md#casts-followed-on-the-tv).
+See [live checks still open](#live-checks-still-open).
+
+### Live checks still open
+
+By hand, with a real TV and only visible controls. Commands reach the TV, so run
+them only when it may be interrupted. Record what happened, not titles or device
+names.
+
+- **Card follows what plays:** the TV app playing with nothing here shows the TV
+  within about 2 s (header, title, channel, thumbnail, moving time); playing
+  something here switches back; pausing here keeps this PC until the TV plays; an
+  open queue drawer switches with the card; **Stop** on the TV row removes the TV
+  at once.
+- **TV controls:** play/pause and next act once per click; previous, shuffle and
+  repeat are grey and do nothing; the Playlists tab says YouTube is not supported.
+- **Casts:** **Turn on** reads *Looking*, then *On* or *No TV found*; a Chrome cast
+  reads *Following* within a few seconds; the card follows the TV when it advances
+  on its own; next and play/pause reach the TV; this PC still wins while it plays;
+  stopping the cast restores the normal rules; a second cast session still takes
+  commands; a cast from a phone; the TV app with casts on never reads *Following*;
+  **Turn off** and the two-click **Forget**.
+- **Spectrum drawer:** *Audio is on the TV* while the card shows the TV or a cast.
+- **After an update:** a running worker restarts once on the next player load; one
+  stopped by the user stays stopped.
+- Also unmeasured: the time to find the TV, whether the TV pushes media status
+  (else the card trails by up to 5 s), and whether the Casts row's texts fit at
+  the narrowest layout.
+
+## YouTube up next from this PC (looked into, not built)
+
+For YouTube playing in a browser here the drawer says *YouTube up next is not
+available yet*. Findings from a throwaway Chrome extension and page readings on
+2026-11-27 (one browser, a few cases; the extension is not in this repository):
+
+- The watch page can give the list: the playlist panel's items (playlist, Mix,
+  queue) or the player's Next button (single video, end of a list). The
+  right-hand column is **not** up next, and the panel's position count can differ
+  from the rows listed.
+- **With shuffle on the page's order is wrong**, although the panel, the player's
+  order and the Next button agree with each other. Show no up next then.
+- After a drag in the queue the highlighted row was wrong. Place the list by the
+  playing video, confirmed by the Next button, not by the highlight alone.
+- During a cast the page's list is not what the TV plays.
+- Not checked: background tabs, loop, ads, miniplayer, autoplay off, and detecting
+  shuffle or casting reliably.
+- Delivery to Rainmeter would need the extension and one long-lived local helper
+  writing a bounded snapshot. Candidates: native messaging over one open port (no
+  listening port; needs an `HKCU` registry value, which needs its own consent and
+  removal) or a loopback HTTP/WebSocket helper (no registry; needs an origin check
+  and a token). `sendNativeMessage` starts a process per message and is ruled out.
+  Route and extension distribution are undecided.
+
+## Video cover and cover preview (in development, 2026-11-27)
+
+Two experiments for a moving cover. Both are off by default (`Media.ini`), have no
+settings row and are not release features.
+
+### Live video cover (`MediaVideoCover=1`)
+
+`VideoCover/VideoCover1.inc` asks a `ParallaxVideoCover` plugin to draw a Windows
+(DWM) thumbnail on Media's own window, over the cover: the browser's
+picture-in-picture (PiP) window when open, otherwise the video element inside the
+YouTube web app's window (never an ordinary tab). Two columns, a YouTube player,
+not under Idle pause; `MediaCoverZoom` applies. **No release contains the
+plugin**: without a DLL built from [its source](../../packaging/Plugins/ParallaxVideoCover/README.md),
+the setting only makes Rainmeter log a load failure.
+
+Known limits:
+
+- Opening PiP is manual and its window stays on screen (it can be dragged almost
+  off it). Minimizing PiP sends the video back to the tab and ends it.
+- A minimized source window, or a video more than half scrolled out of view, shows
+  nothing. A paused or still picture does not change.
+- PiP is found by its English window title.
+- The thumbnail is drawn over the skin's content: rounded corners are not clipped,
+  and skin transparency and fading do not apply to it.
+- Protected video reads as black to programs although it can show on screen, so
+  program readings cannot verify it.
+- Watching involves no input, so Idle pause ends the video.
+
+Checked in a separate Rainmeter with a stand-in window and once against the real
+YouTube web app. Untried: the video in the real Media skin, Edge, other languages,
+scaled displays, 32-bit, battery and discrete-GPU effects.
+
+Ruled out: taking YouTube's video data (against its terms), and mirroring a whole
+browser window (it shows other pages after a tab change).
+
+### Cover preview (`MediaCoverPreview=1`)
+
+While a YouTube video plays, `VideoPreview/` cycles three still frames of it
+(`mq1.jpg` to `mq3.jpg` on `i.ytimg.com`, undocumented addresses) over the cover,
+0.6 s each with a 0.25 s fade. The fade needs the fast tick (Title animation on).
+No plugin or capture. A video without those frames keeps its normal cover.
+Untried: pause, a change of video, a video without frames, one column, and load.
+
+Smoother previews (YouTube's animated WebP and storyboard sheets) are only behind
+signed addresses in the page data, so they would need something inside the
+browser. Not built.
 
 ## Validation report
 
@@ -3421,7 +3526,7 @@ the Media header for its gear and click **Queue** or its **List Plus** icon to e
 
 ### Whole cover (2026-11-27)
 
-User request, after the [video-cover trial](../handoffs/video-cover.md).
+User request, after [looking into mirroring the video](#video-cover-and-cover-preview-in-development-2026-11-27).
 `MeterCover` uses `PreserveAspectRatio=1` (fit) instead of `2` (crop to fill).
 A 16:9 YouTube thumbnail was losing the 44% at its sides; it is now shown whole
 and centered, with the cover placeholder's fill above and below. Square album art

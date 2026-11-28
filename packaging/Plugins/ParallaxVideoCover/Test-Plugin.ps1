@@ -1,4 +1,4 @@
-# Does the trial plugin draw on a real Rainmeter skin window, survive repaints
+# Does the plugin draw on a real Rainmeter skin window, survive repaints
 # and move with the window? Windows PowerShell 5.1. Runs a separate Rainmeter
 # with its own settings folder under TEMP; the installed one and its settings are
 # not touched. Shows a test skin and an animated test window for about 20 s.

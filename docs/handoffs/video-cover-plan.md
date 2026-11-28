@@ -376,7 +376,8 @@ which does not read the page otherwise, so another tab is not mirrored (up to on
 update may pass; with Title animation off an update is 1 s). Order: PiP, app,
 browser tab. `Test-Plugin.ps1` 14 of 14, including the title changing and
 returning. The user then confirmed a real Chrome tab shows on the cover;
-switching away to another tab has not been reported. Also untried: Edge, non-English title
+and that switching to another tab stops the mirror, with the three-frame preview
+taking its place. Also untried: Edge, non-English title
 formats, and the cost of Chrome accessibility with large pages.
 
 **Dragging the source window (user report, 2026-11-28):** the cover showed

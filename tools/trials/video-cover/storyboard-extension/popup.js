@@ -53,9 +53,13 @@ function draw(id, frame, alpha = 1) {
     if (h > canvas.height) { h = canvas.height; w = Math.round(h * width / height); }
     left = (canvas.width - w) / 2; top = (canvas.height - h) / 2;
   }
+  // No fill while fading: filling at part strength would dim the old picture
+  // before the new one covers it, and blink dark between pictures.
+  if (alpha === 1) {
+    context.fillStyle = '#191919';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
   context.globalAlpha = alpha;
-  context.fillStyle = '#191919';
-  context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, x, y, width, height, left, top, w, h);
   context.globalAlpha = 1;
 }

@@ -127,6 +127,7 @@ Zoom=1
 Radius=10
 SourceTitle=$pageTitle
 SourceElement=id:videoBox
+SourceMark=plugin trial page
 "@
 Set-Content -LiteralPath (Join-Path $run 'Rainmeter.ini') -Encoding Unicode -Value "[Rainmeter]`r`nSkinPath=$skins\`r`nDisableVersionCheck=1`r`nDisableAutoUpdate=1`r`nLogging=1`r`nTrayIcon=0`r`n`r`n[PluginTrial]`r`nActive=1`r`nWindowX=80`r`nWindowY=80`r`nAlwaysOnTop=2`r`nSavePosition=0`r`n"
 
@@ -197,6 +198,14 @@ try {
     $page.WindowState = 'Normal'; Pump 2500
     $e = Look-Part
     Check ((Count-Video $e) -gt $e.Count * 0.9) "comes back after restoring: video $(Count-Video $e)/$($e.Count)"
+    # As a browser tab changing: the title stops saying it is the wanted page.
+    $page.Text = $pageTitle; $page.Text = 'Parallax plugin trial page'
+    $page.Text = 'something else'; Pump 700
+    $g = Look-Part
+    Check ((Count-Video $g) -eq 0) "draws nothing once the title no longer allows it: video $(Count-Video $g)"
+    $page.Text = $pageTitle; Pump 3500
+    $h = Look-Part
+    Check ((Count-Video $h) -gt $h.Count * 0.9) "comes back when the title returns: video $(Count-Video $h)/$($h.Count)"
     $page.Close(); $page = $null; Pump 1500
     $f = Look-Part
     Check ((Count-Video $f) -eq 0) "goes when that window closes: video $(Count-Video $f)"

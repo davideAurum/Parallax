@@ -366,6 +366,18 @@ scrolled video may include the page's top bar. Untried: in the developer copy,
 the mini player, home-page hover previews (which use the same element class),
 Edge's version of the app, and 32-bit.
 
+### Ordinary browser tabs (2026-11-28)
+
+The user confirmed the app mirror shows, then: most people watch on the web page,
+not the app. The plugin now also takes the video from an ordinary browser window,
+only while its title is a named YouTube page (`<video> - YouTube - Google Chrome`,
+or Edge's form). The title is checked on every update and by the follower thread,
+which does not read the page otherwise, so another tab is not mirrored (up to one
+update may pass; with Title animation off an update is 1 s). Order: PiP, app,
+browser tab. `Test-Plugin.ps1` 14 of 14, including the title changing and
+returning. **Untried on a real tab.** Also untried: Edge, non-English title
+formats, and the cost of Chrome accessibility with large pages.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

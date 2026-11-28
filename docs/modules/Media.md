@@ -3270,8 +3270,12 @@ right-click menu now has **Cover: show the whole picture** (default) and **Cover
 zoom to fill the square**, which cuts the sides (`MediaCoverZoom` 0 or 1 in
 `User/Media.inc`; the cover's `PreserveAspectRatio` is 1 or 2). Media settings
 also has a **Cover** row (Whole / Zoomed), added at the user's request; it makes
-that panel 28 px taller (954 px expanded, 870 collapsed), already more than some
-small screens. The unfinished video cover follows the same choice. No new
+that panel 28 px taller, already more than some
+small screens.
+
+A **Live video** row (Off / On, `MediaVideoCover`) follows it, so trying the live
+cover needs no file edit; the panel is now 982 px expanded, 898 collapsed. It says
+so when the plugin is not installed. The unfinished video cover follows the same choice. No new
 dependency.
 
 Checked: `test_skin_contract.py`. **Not verified:** the menu and both looks in a

@@ -2,10 +2,11 @@
 // a running Media skin. Built and started by Start-Helper.ps1 with the inbox
 // csc.exe (C# 5). It only looks at the skin's window: nothing is sent to
 // Rainmeter and no setting changes. Clicks pass through it. No titles are printed
-// and no pixels are read or saved.
+// and no image is saved: it only compares hashes of the screen where it sits.
 //
 //   VideoCoverHelper <skin title end> <x> <y> <size> <radius> <seconds>
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -43,6 +44,7 @@ static class Native
     [DllImport("user32")] public static extern bool GetClientRect(IntPtr h, out RECT r);
     [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
     [DllImport("user32")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
+    [DllImport("gdi32")] public static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int rop);
     [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 }
 
@@ -54,7 +56,8 @@ class Overlay : Form
     {
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false;
+        // Not ShowInTaskbar=false: WinForms would give the window a hidden owner,
+        // which moves with it in the window order. TOOLWINDOW keeps it off the taskbar.
         AutoScaleMode = AutoScaleMode.None;
         Bounds = new Rectangle(-32000, -32000, size, size);
     }
@@ -111,6 +114,38 @@ static class Program
         }, IntPtr.Zero);
         return found;
     }
+    // A hash of the screen where the helper sits, compared in memory only.
+    static long Look(Point at, int size)
+    {
+        using (Bitmap bmp = new Bitmap(size, size, PixelFormat.Format32bppRgb))
+        {
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                IntPtr screen = Native.GetDC(IntPtr.Zero), dc = g.GetHdc();
+                Native.BitBlt(dc, 0, 0, size, size, screen, at.X, at.Y, 0x00CC0020 | 0x40000000);
+                g.ReleaseHdc(dc); Native.ReleaseDC(IntPtr.Zero, screen);
+            }
+            long hash = 17;
+            for (int y = 4; y < size; y += 8) for (int x = 4; x < size; x += 8) hash = hash * 31 + bmp.GetPixel(x, y).ToArgb();
+            return hash;
+        }
+    }
+
+    // Is `top` anywhere above `bottom` in the window order?
+    static bool Above(IntPtr top, IntPtr bottom)
+    {
+        for (IntPtr h = Native.GetWindow(top, 2); h != IntPtr.Zero; h = Native.GetWindow(h, 2)) if (h == bottom) return true;
+        return false;
+    }
+
+    static string Describe(IntPtr h)
+    {
+        if (h == IntPtr.Zero) return "nothing";
+        uint pid; Native.GetWindowThreadProcessId(h, out pid);
+        string n; try { n = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { n = "?"; }
+        return n + " " + Class(h) + (Native.IsWindowVisible(h) ? "" : " (invisible)");
+    }
+
     static string Title(IntPtr h) { StringBuilder s = new StringBuilder(1024); Native.GetWindowText(h, s, s.Capacity); return s.ToString(); }
     static string Class(IntPtr h) { StringBuilder s = new StringBuilder(128); Native.GetClassName(h, s, s.Capacity); return s.ToString(); }
 
@@ -143,7 +178,9 @@ static class Program
             Point at = Point.Empty;
             Size source = Size.Empty;
             bool shown = false;
-            int ticks = 0, shows = 0, hides = 0, moves = 0, reorders = 0;
+            int ticks = 0, shows = 0, hides = 0, moves = 0, reorders = 0, behind = 0, failed = 0, looks = 0, changed = 0;
+            long seen = 0;
+            Dictionary<string, int> between = new Dictionary<string, int>();
             Stopwatch clock = Stopwatch.StartNew();
 
             Action drop = delegate
@@ -190,19 +227,30 @@ static class Program
                     Native.DwmUpdateThumbnailProperties(thumb, ref p);
                 }
 
+                if (ticks % 5 == 0)
+                {
+                    long now = Look(at, size);
+                    if (seen != 0) { looks++; if (now != seen) changed++; }
+                    seen = now;
+                }
+
                 // Stay just above the skin. The window over the skin may be a
                 // topmost one; going after it would make this one topmost too.
                 IntPtr above = Native.GetWindow(skin, 3);
                 if (above != overlay.Handle)
                 {
+                    if (!Above(overlay.Handle, skin)) behind++;
+                    string what = Describe(above);
+                    between[what] = (between.ContainsKey(what) ? between[what] : 0) + 1;
                     bool aboveTop = above != IntPtr.Zero && (Native.GetWindowLongPtr(above, -20).ToInt64() & 8) != 0;
                     bool skinTop = (Native.GetWindowLongPtr(skin, -20).ToInt64() & 8) != 0;
                     IntPtr after = above == IntPtr.Zero || (aboveTop && !skinTop) ? IntPtr.Zero : above;
                     // An overlay already first among the ordinary windows needs no move.
                     if (!(after == IntPtr.Zero && Native.GetWindow(overlay.Handle, 2) == skin))
                     {
-                        Native.SetWindowPos(overlay.Handle, after, 0, 0, 0, 0, 0x13);
+                        Native.SetWindowPos(overlay.Handle, after, 0, 0, 0, 0, 0x213);   // NOSIZE, NOMOVE, NOACTIVATE, NOOWNERZORDER
                         reorders++;
+                        if (Native.GetWindow(skin, 3) != overlay.Handle) failed++;
                     }
                 }
             };
@@ -214,6 +262,9 @@ static class Program
             Console.WriteLine("ran {0:0}s: shown {1}, hidden {2}, followed moves {3}, reordered {4}; helper used {5:0.00}% of one core, {6:0} MB",
                 clock.Elapsed.TotalSeconds, shows, hides, moves, reorders,
                 me.TotalProcessorTime.TotalMilliseconds / (clock.Elapsed.TotalMilliseconds / 100), me.WorkingSet64 / 1048576.0);
+            Console.WriteLine("behind the skin at {0} of {1} ticks; {2} moves did not land directly above it", behind, ticks, failed);
+            Console.WriteLine("picture on screen changed {0}/{1} looks", changed, looks);
+            foreach (KeyValuePair<string, int> b in between) Console.WriteLine("  directly above the skin instead, {0}x: {1}", b.Value, b.Key);
         }
         return 0;
     }

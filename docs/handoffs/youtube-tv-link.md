@@ -163,15 +163,16 @@ the HTTP answer.
 
 ## Not verified
 
-- **Mixes, which matter most:** the user listens to them more than anything else
-  and they must be covered (goal log `youtube-playback-20`). No Mix appears in
-  any trial log. Untested: whether a Mix can be started on the TV or a cast, and
-  what is reported while one plays (id list, current index, up next).
 - Speaker or display: **skipped by the user's decision**; speakers are untested.
   Discovery found only the TV.
-- Any command to the TV's own app (route A).
-- Starting a playlist without a video id; private playlists; shuffle and loop;
-  playlist order past three videos; queue edits from a phone.
+- `play` on the TV's own app: it has no clean test.
+- On the TV's own app: starting an ordinary playlist, and any command's effect as
+  reported by events rather than seen by the user.
+- Starting a Mix over the cast-session pairing; starting a Mix or playlist
+  without a video id; private playlists; shuffle and loop; playlist order past
+  three videos; queue edits from a phone.
+- Mixes beyond one sitting on the TV's own app (the user listens to Mixes more
+  than anything else, goal log `youtube-playback-20`).
 - The TV app's up next for the user's own playlists, and with autoplay off.
 - Whether the cast-session screen id and token survive stopping and restarting a
   cast, or a TV restart.
@@ -184,26 +185,25 @@ the HTTP answer.
 
 | Route | Now playing | Up next | Controls | Decision |
 |---|---|---|---|---|
-| A. TV-code pairing, TV's own app | Yes (titles by lookup) | Yes, from the id list | Not tried | **Go** for now playing and up next. Controls need a live check first. |
+| A. TV-code pairing, TV's own app | Yes (titles by lookup) | Yes, from the id list, Mixes included | Start a Mix, `next`, `pause` yes; `play` unclear | **Go.** Check `play` again before relying on it. |
 | A during a Chrome cast | No | No | No | **No-go.** |
 | B. Local Cast read | Yes, with title | No | Not tried | **Go** for a cast's now playing: read-only, no credentials. |
-| C. Cast-session pairing | Yes (titles by lookup) | No | Yes | **Go** for controls and starting a playlist, subject to decision 2 below. **No-go** for up next. |
+| C. Cast-session pairing | Yes (titles by lookup) | No | Yes | **Go** for controls, subject to the open decision below. **No queue.** |
 | Speaker or display | - | - | - | **No result.** Leave out of stage 2. |
 
-**Overall: go for stage 2**, with one limit: Queue can show a real up next only
-for the TV's own app. For a Chrome cast it has to say up next is unavailable.
-The goal's primary endpoint names a cast from Chrome, so its wording needs to
-allow for that.
+**Overall: go for stage 2.** The TV's own app gets a queue, Mixes included. A
+Chrome cast shows what is playing and its controls, **with no queue**: Lounge
+sends no list, local Cast has only the index, and the Chrome page's list does not
+reliably match what the TV plays.
 
-**The go does not cover Mixes.** Every "yes" above comes from other queues. Test
-a Mix on routes A and C before stage 2 relies on it: starting one (with the Mix
-address and a video id) and watching what is reported as it plays.
+**Decided by the user** (goal log `youtube-playback-29`): casts show what is
+playing and controls with no queue, and the goal's primary endpoint is reworded
+to allow it.
 
-Needs the user before stage 2 ships anything:
-
-1. Accept "unavailable" for up next during a Chrome cast.
-2. Allow shipped Media to ask the cast app for its screen id and store it. The
-   approval so far (goal log `youtube-playback-11`) covers this trial.
+**Still open:** may shipped Media ask the cast app for its screen id and store it?
+The approval so far (goal log `youtube-playback-11`) covers this trial. Without
+it, a cast can still be read through route B, but the controls tried here are not
+available.
 
 ## What stage 2 needs
 
@@ -214,6 +214,12 @@ Needs the user before stage 2 ships anything:
   file. It must rejoin after `loungeScreenDisconnected` with backoff, merge
   partial events, advance the position itself between events and keep the latest
   id list.
+- **One connection for events and commands.** In the trial, a command from a
+  second script left the watcher without events (cause is a guess), so the worker
+  sends commands on the session it listens on. That this fixes it is untested.
+- **A moving queue.** A new list settles over a few seconds, and one reading had
+  only the current video: treat a very short list as not yet known, not as an
+  empty queue.
 - **Choosing the route.** The TV's own app and a cast are different screens. The
   worker has to notice which one is live; local Cast status can say whether a
   cast is running. A cast's screen id may have to be asked again each time.

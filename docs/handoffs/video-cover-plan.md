@@ -137,6 +137,18 @@ untouched `main`, so its later assertions did not run.
 outside it), so the numbers it writes, the fill color's format and a scaled
 display are untested.
 
+### With a purchased film, 60 s
+
+The user's own purchase, playing in PiP. The worker was given the place through a
+temporary state file.
+
+| Case | Result |
+| --- | --- |
+| Worker | Appeared after 1.2 s; never behind the panel or off its place; stopped cleanly. 0.29% of one core, 91 MB. |
+| Read by a program | Nearly all black: at most 162 sampled points of the PiP window were not. |
+| Changes | PiP window and cover each changed in the same 7 of 105 looks (a few seconds, probably text or controls over the picture). |
+| What the user saw on the cover | Not yet reported. Screen reads cannot see protected video, so only their eyes can say. |
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

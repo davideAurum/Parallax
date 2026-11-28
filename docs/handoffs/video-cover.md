@@ -81,6 +81,29 @@ With a video playing, the plugin's saved cover was a 1280x720 JPEG (written
 minutes after playback started). That is already far more than the cover needs,
 so a "sharper" thumbnail would change nothing visible.
 
+## Helper program over the cover
+
+`VideoCoverHelper.cs` (`Start-Helper.ps1`) floats the PiP picture over the cover
+of a running Media skin: click-through, not topmost, kept just above the skin,
+letterboxed inside the cover's rounded square. Built with the inbox `csc.exe`;
+Rainmeter is only looked at. One 120 s run over the developer copy, with the
+cover's place given by hand (168 px square, 4 px inside the window, 100% scale,
+2 columns).
+
+| Measured | Result |
+| --- | --- |
+| Shown, then removed at the end | Once each. |
+| Helper's own load | 0.6% of one core, 25 MB. |
+| Window order | It moved itself back above the skin 1,094 times in about 1,200 ticks. **Something is wrong or fighting it; cause unknown.** |
+| Skin dragged, PiP closed | Neither happened in the run, so neither is tested. |
+
+What it looked like and whether it flickered: not yet reported by the user.
+
+Left to solve before it could be a feature: that window order; the cover's place
+from Media itself (layout, scale and drawer change it); starting and stopping
+with Media; hiding with the skin; and the picture lagging a dragged skin. A
+plugin drawing on the skin's own window would avoid most of this.
+
 ## Why no-go
 
 1. **Cropping.** Nothing Media reads says where the video is inside the window.

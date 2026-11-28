@@ -329,6 +329,23 @@ both are very choppy in the popup. The popup then got a choice of pace (0.25 to
 2 s per picture) and a cross-fade, not yet judged. The choppiness comes from the
 source (stills seconds of video apart); the cover cannot make it smoother.
 
+## A music video with a looping picture, in the YouTube app (2026-11-27)
+
+The user asked to look at what was playing (the title is not recorded): a 45 min
+music mix over one animated picture, in the **YouTube web app** installed from
+Chrome (its own window, no tabs).
+
+- **Telling the kind apart:** the three preview frames, taken from across the
+  video, were nearly identical (average difference 4.4 of 255, at most 0.3% of
+  cells clearly different; two were the same). Real footage would differ widely.
+  That is a cheap signal, seen on this one video only; a static talking head or
+  slides could look the same. Rainmeter cannot compare pictures by itself.
+- **Motion:** about 12% of the window moved often in 30 s (small effects).
+- **Mirroring:** `Find-VideoRect.ps1` read the video's rectangle in the app window
+  (1019x573). With an app window there is no tab to switch away to, which removes
+  the largest objection to mirroring without PiP. Minimized would still freeze.
+  Not yet built: the plugin cropping to that rectangle and following it.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

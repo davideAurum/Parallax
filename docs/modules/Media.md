@@ -77,6 +77,8 @@ user-selected Lucide metadata and playback icons are attributed below.
 | Update check — optional, bundled suite component | Automatic update check: Rainmeter's built-in WebParser and the bundled `@Resources/Update/Hook1.inc` (`Update.lua`, `Feed.inc`, `State.inc`, `Version.inc`). | Optional bundled suite component, on by default: Global Settings **Updates** > **Auto check** Daily (`UpdateCheck=1`). Off loads the comment-only `Hook0.inc`. About once a day, one request for the release feed on github.com, made by whichever loaded utility finds the check due (60 s after a load, then an hourly `[!Delay]` look); a newer release opens the `Parallax\Update` prompt. No meter, process or plugin; offline and failed checks are recorded quietly and retried after an hour. See [Updates](../UPDATES.md). |
 | Spotify queue — optional | Bundled `QueueProvider.ps1`, `QueueCore.psm1`, `QueueAuth.psm1` and the shared `ProviderOwner.psm1` owner lease; Rainmeter's bundled RunCommand plugin; Windows PowerShell 5.1/.NET; network access; Spotify Developer app public Client ID and user-authorized PKCE sign-in. The [queue setup guide](../../Skins/Parallax/@Resources/Modules/Media/Queue/README.md) records Development Mode prerequisites, including owner Premium and user allowlisting. No client secret. | Start, Stop, Restart and Disconnect use dormant `State=Hide` RunCommand controls with a fixed allowlist and do not overlap. One opt-in worker requests every 30 seconds by default, configurable to 30–150 seconds, subject to backoff/quota pauses. Sign in deliberately retains a visible setup console/browser flow. Passive views read local snapshots on their update. Missing, stopped, expired or failed data produces explicit status and suppresses rows. Since 2026-10-27, clicking a row or **Refresh** runs one short hidden `QueueProvider.ps1 -Command Play`/`Refresh` on a dormant `State=Hide` RunCommand host (`Queue/QueueControlHost.inc` in Media.ini; Queue.ini's existing host); it only hands a request file to the running worker and exits. Since 2026-11-24 a row click writes that file itself and the process is only its fallback. Playing a row needs the optional `user-modify-playback-state` permission, now requested at sign-in; a grant without it keeps reading the queue but rows are not clickable until you sign in again. Spotify's skip and start endpoints act on the account's active device and need Premium. A click on a later row also reads what is playing and, once per album or playlist, its song addresses, kept in memory only. Since 2026-11-19 each read also fetches the shown items' covers (Spotify's smallest image, 64 px for albums) once from Spotify's image CDN only (`*.scdn.co`, `*.spotifycdn.com`), over HTTPS, without the token, at most 256 KB and 5 s each, into `covers\` beside the snapshot (current-user ACL, pruned to 120 files, deleted on Disconnect); a failed URL waits 5 minutes. Since 2026-11-24 the snapshot (`PARALLAX_QUEUE_V5`) also names the track its rows come after, and the drawer [follows the player](#queue-follows-the-player-2026-11-24): a track change asks the running worker for one extra read (at most three), by a request file the reader writes itself, with no process. The [Playlists view](#playlists-view-2026-11-24) needs a sign-in that includes `playlist-read-private` (and `playlist-read-collaborative` for collaborative ones); without it the view says **Sign in again** and the queue is unaffected. It reads the list only when opened or refreshed. |
 | YouTube on the TV (TV queue) — optional, experimental (2026-11-27) | Bundled `TvQueue/TvProvider.ps1`, `TvLounge.psm1`, `TvStore.psm1` and the shared `ProviderOwner.psm1` owner lease; Windows PowerShell 5.1 and built-in .NET (DPAPI for the pairing); network access to `www.youtube.com` (YouTube's **unofficial, undocumented** Lounge remote API, and public oEmbed for titles); a TV whose YouTube app offers **Link with TV code**. No account sign-in, key, plugin, download or third-party code (written from protocol facts; nothing from GPL projects). Data only in `%LOCALAPPDATA%\Parallax\Media\YouTube` (current-user ACL). | Nothing runs until you pair (a visible console) or press Start. One long-lived opt-in worker holds one long poll to YouTube for the TV's events and sends commands on that same session; it steps every 250 ms locally (requests, Stop), launches no process to poll, backs off 5–300 s after failures and rejoins at least 10 s after the TV leaves. Titles: one oEmbed lookup per shown video, cached in memory only. The drawer reads `tv.snapshot` on its existing update; it shows the TV only while nothing plays on this PC. A row click writes `tv.request` (no process). If YouTube changes the API, the worker shows `error` and the drawer stays as it was. Loading the player (`Media.ini`) resumes a worker you started and did not stop, through one inert hidden host, `MeasureMediaTvResume`. Pair, Start, Stop and Forget are on the [Connections](../CONNECTIONS.md#youtube-on-the-tv) panel's TV row. See [YouTube on the TV](#youtube-on-the-tv-tv-queue-2026-11-27). |
+| Cover preview — optional, in development, off by default (`MediaCoverPreview=1`) | Network access to `i.ytimg.com` (YouTube's thumbnail host, undocumented frame addresses); the WebNowPlaying plugin's cover address; built-in `WebParser`. | Three small downloads per video, cycled once a second while it plays. Offline or without frames the normal cover stays. |
+| Live video cover — optional, in development, off by default (`MediaVideoCover=1`) | Our own `ParallaxVideoCover` plugin, 64-bit trial build, **not bundled**; Chrome or Edge picture-in-picture. | Without the plugin Rainmeter logs that it cannot load and the cover stays. |
 
 Both provider helpers require an explicit initial Start (or successful queue sign-in).
 They save private enabled intent and can resume once when their Media view loads
@@ -177,7 +179,8 @@ are independent; supported global maxima are 12/10/10 points, with no local size
 clamp. Metadata has no local font-size increment.
 
 Extreme custom sizes or fonts may clip; text has fixed bounds and never expands
-the skin. Covers preserve aspect ratio while cropping. Preserved user files may
+the skin. The current cover preserves aspect ratio and is
+[shown whole](#whole-cover-2026-11-27); queue row covers are cropped to fill. Preserved user files may
 still contain the earlier 332-pixel height: set `PanelHeight=162` and refresh to
 adopt the compact default; the entrypoints never override saved preferences.
 
@@ -3299,6 +3302,32 @@ none were copied into source, fixtures, screenshots, or package assets.
 The later gear/accordion revision was verified only in isolated native skins.
 Refresh all once in Rainmeter to discover the new settings config, then hover
 the Media header for its gear and click **Queue** or its **List Plus** icon to expand the inline section.
+
+### Whole cover (2026-11-27)
+
+User request, after the [video-cover trial](../handoffs/video-cover.md).
+`MeterCover` uses `PreserveAspectRatio=1` (fit) instead of `2` (crop to fill).
+A 16:9 YouTube thumbnail was losing the 44% at its sides; it is now shown whole
+and centered, with the cover placeholder's fill above and below. Square album art
+looks the same as before. The rule is by image shape, not by player, so any other
+non-square art is also shown whole. Queue row covers are unchanged. No new
+dependency.
+
+Checked: `test_skin_contract.py`; Rainmeter's `MeterImage::Draw` source centers a
+fitted image. **Not verified:** the look in a running Rainmeter.
+
+### Cover zoom (2026-11-27)
+
+User request: wide videos leave bars above and below the square cover. Media's
+right-click menu now has **Cover: show the whole picture** (default) and **Cover:
+zoom to fill the square**, which cuts the sides (`MediaCoverZoom` 0 or 1 in
+`User/Media.inc`; the cover's `PreserveAspectRatio` is 1 or 2). It is a menu
+entry rather than a settings row because Media settings is already taller than
+small screens. The unfinished video cover follows the same choice. No new
+dependency.
+
+Checked: `test_skin_contract.py`. **Not verified:** the menu and both looks in a
+running Rainmeter.
 
 ## Integration and next checks
 

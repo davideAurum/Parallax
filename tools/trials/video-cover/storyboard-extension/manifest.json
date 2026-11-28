@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Parallax storyboard trial",
+  "version": "0.1",
+  "description": "Trial: shows what Parallax's cover could play from the current YouTube video's seek-bar previews. Reads only the tab you click it on.",
+  "permissions": ["activeTab", "scripting"],
+  "action": { "default_title": "Show cover preview", "default_popup": "popup.html" }
+}

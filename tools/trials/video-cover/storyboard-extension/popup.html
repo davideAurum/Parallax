@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cover preview trial</title>
+<style>
+  body { margin: 0; padding: 12px; width: 372px; background: #19191b; color: #eee; font: 12px/1.4 system-ui, sans-serif; }
+  .row { display: flex; gap: 12px; }
+  figure { margin: 0; text-align: center; }
+  canvas { display: block; width: 168px; height: 168px; border: 1px solid #fff; border-radius: 10px; background: #000; margin-bottom: 4px; }
+  label { display: block; margin-top: 8px; }
+</style>
+<div class="row">
+  <figure><canvas id="now" width="168" height="168"></canvas><figcaption>Follows the video</figcaption></figure>
+  <figure><canvas id="loop" width="168" height="168"></canvas><figcaption>Short loop around now</figcaption></figure>
+</div>
+<label>Loop: one picture every
+  <select id="pace">
+    <option value="250">0.25 s</option>
+    <option value="500">0.5 s</option>
+    <option value="1000" selected>1 s</option>
+    <option value="2000">2 s</option>
+  </select>
+</label>
+<label><input type="checkbox" id="fade" checked> Fade between pictures</label>
+<label><input type="checkbox" id="zoom"> Zoom to fill the square</label>
+<p id="status">Reading the page...</p>
+<script src="storyboard.js"></script>
+<script src="popup.js"></script>

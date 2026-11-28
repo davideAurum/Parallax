@@ -176,7 +176,8 @@ are independent; supported global maxima are 12/10/10 points, with no local size
 clamp. Metadata has no local font-size increment.
 
 Extreme custom sizes or fonts may clip; text has fixed bounds and never expands
-the skin. Covers preserve aspect ratio while cropping. Preserved user files may
+the skin. The current cover preserves aspect ratio and is
+[shown whole](#whole-cover-2026-11-27); queue row covers are cropped to fill. Preserved user files may
 still contain the earlier 332-pixel height: set `PanelHeight=162` and refresh to
 adopt the compact default; the entrypoints never override saved preferences.
 
@@ -3246,6 +3247,19 @@ none were copied into source, fixtures, screenshots, or package assets.
 The later gear/accordion revision was verified only in isolated native skins.
 Refresh all once in Rainmeter to discover the new settings config, then hover
 the Media header for its gear and click **Queue** or its **List Plus** icon to expand the inline section.
+
+### Whole cover (2026-11-27)
+
+User request, after the [video-cover trial](../handoffs/video-cover.md).
+`MeterCover` uses `PreserveAspectRatio=1` (fit) instead of `2` (crop to fill).
+A 16:9 YouTube thumbnail was losing the 44% at its sides; it is now shown whole
+and centered, with the cover placeholder's fill above and below. Square album art
+looks the same as before. The rule is by image shape, not by player, so any other
+non-square art is also shown whole. Queue row covers are unchanged. No new
+dependency.
+
+Checked: `test_skin_contract.py`; Rainmeter's `MeterImage::Draw` source centers a
+fitted image. **Not verified:** the look in a running Rainmeter.
 
 ## Integration and next checks
 

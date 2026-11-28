@@ -1043,7 +1043,7 @@ artwork_bounds=function(expanded)
         check(SKIN:GetMeter('MeterCoverMask'):GetOption('Group',''):find('MediaTrack',1,true)==nil,'Mask can be hidden by track state')
         check((SKIN:GetMeter('MeterCoverLabel'):GetW()>0)==missing and text('MeterCoverLabel')=='N/A','N/A label must show only when artwork is missing')
         check(SKIN:GetMeter('MeterCoverLabel'):GetOption('ToolTipText','')=='','Parallax has no tooltips')
-        check(SKIN:GetMeter('MeterCover'):GetOption('PreserveAspectRatio')=='2','Artwork crop behavior changed')
+        check(SKIN:GetMeter('MeterCover'):GetOption('PreserveAspectRatio')=='1','Artwork must be fitted whole, not cropped')
         check(SKIN:GetMeter('MeterConnection')==nil,'Removed playback status remains visible')
         for _,name in ipairs({'MeterTrackTitle','MeterArtist','MeterAlbum','MeterTiming','MeterPrevious','MeterPlayPause','MeterNext','MeterProgress'}) do names[#names+1]=name end
         local progress=SKIN:GetMeter('MeterProgress')

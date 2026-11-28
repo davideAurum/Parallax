@@ -2112,7 +2112,7 @@ class SkinContractTests(unittest.TestCase):
                                     self.assertEqual(sections['MeterCover']['Y'],'0')
                                     self.assertNotIn('MediaTrack',sections['MeterCoverMask'].get('Group',''))
                                     self.assertEqual(val(sections['MeterCoverMask'].get('Hidden','0')),0)
-                                    self.assertEqual(sections['MeterCover']['PreserveAspectRatio'],'2')
+                                    self.assertEqual(sections['MeterCover']['PreserveAspectRatio'],'1')
                                 rounded=['MeterArtworkPlaceholder']
                                 if config=='Media.ini': rounded+=['MeterCoverPlaceholder','MeterCoverMask','MeterCoverFrame']
                                 for meter in rounded:

@@ -108,7 +108,7 @@ function Invoke-Layout([string]$ColumnCount) {
     Write-TestFile (Join-Path $parallax '@Resources\Modules\Media\AlbumColors1.inc') "; Fixture: album colors off (no plugin in fixtures).`n"
     foreach ($entryFile in Get-ChildItem -LiteralPath $parallax -Recurse -File | Where-Object { $_.Extension -in @('.ini', '.inc') }) {
         $text = [IO.File]::ReadAllText($entryFile.FullName); $updated = $text
-        foreach ($name in @('MeasureMediaSourceResume', 'MeasureMediaQueueResume', 'MeasureQueueProviderControl')) {
+        foreach ($name in @('MeasureMediaSourceResume', 'MeasureMediaQueueResume', 'MeasureMediaTvResume', 'MeasureQueueProviderControl')) {
             $updated = [regex]::Replace($updated, '(?ms)^\[' + $name + '\]\r?\n.*?(?=^\[|\z)', "[$name]`nMeasure=Script`nScriptFile=#@#Modules\Media\ProviderControlFixture.lua`nUpdateDivider=-1`n`n")
         }
         foreach ($reader in @(@('Queue\QueueReader.lua', "QueueCachePath=$queueSnapshot"), @('Source\SourceReader.lua', "SourceCachePath=$sourceSnapshot"))) {

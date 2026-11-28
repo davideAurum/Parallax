@@ -115,6 +115,28 @@ So the earlier low reading was the protected film, not the worker. Still
 untested: dragging the panel, quitting a real Rainmeter, and how it looks to
 the user.
 
+## Stage 2 built (2026-11-27)
+
+With `MediaVideoCover=1` (default `0` in `Media.ini`; no setting yet), Media
+loads `VideoCoverWriter.lua`, which writes `VideoCover/VideoCoverState.inc` only
+when something changes: `show|x|y|size|radius|fill`, read from where
+`MeterCoverPlaceholder` was actually drawn. `show` is 0 under the Idle pause, in
+one column, and unless the player is YouTube with a title. The worker now reads
+that file (once a second, only after it changes) in place of the hand-given
+numbers, and redraws when the place or color changes. The developer copy ignores
+the file when comparing.
+
+Checked: worker tests 24 of 24 (parsing and rejection of bad values, the shipped
+state covering nothing, lifecycle); `test_skin_contract.py` 39 of 39, with one
+new test for the gate; `test_idle_freeze_contract.py`; static validation (0
+errors, 0 warnings); `Test-ParallaxVariants`. `Test-DevMode` fails at "no
+hard-coded release config name is left in the copy" (4 found) both here and on
+untouched `main`, so its later assertions did not run.
+
+**Not verified:** `VideoCoverWriter.lua` inside Rainmeter (nothing here runs Lua
+outside it), so the numbers it writes, the fill color's format and a scaled
+display are untested.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

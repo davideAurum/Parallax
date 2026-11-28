@@ -1,14 +1,15 @@
 # Original Parallax video cover worker. Windows PowerShell 5.1.
 # Shows the browser's picture-in-picture window over one Media config's cover.
 # No network, no storage, no playback control; Rainmeter is only looked at.
-# Stage 1 (docs/handoffs/video-cover-plan.md): nothing in the skin starts it yet,
-# and the cover's place is passed in by hand.
+# The cover's place comes from VideoCoverState.inc, which Media writes.
+# Nothing in the skin starts this yet (docs/handoffs/video-cover-plan.md).
 [CmdletBinding()]
 param(
     [ValidateSet('Help','Run','Stop')][string]$Command = 'Help',
     # The full path of the config's ini, which is the skin window's title.
     [string]$SkinIni,
-    [int]$X = -1, [int]$Y = -1, [int]$Size = 0, [int]$Radius = 0,
+    # Tests only: another state file than the one Media writes beside this script.
+    [string]$StateFile = '',
     [string]$OwnerLease = '',
     # Tests only: a stand-in window has another class; empty accepts any.
     [AllowEmptyString()][string]$SkinClass = 'RainmeterMeterWindow',
@@ -35,7 +36,7 @@ function Get-VideoCoverName {
 }
 
 if ($Command -eq 'Help') {
-    'VideoCoverProvider.ps1 -Command Run -SkinIni <Media.ini> -X <n> -Y <n> -Size <n> -Radius <n> [-OwnerLease <pid:ticks>]'
+    'VideoCoverProvider.ps1 -Command Run -SkinIni <Media.ini> [-OwnerLease <pid:ticks>]'
     'VideoCoverProvider.ps1 -Command Stop -SkinIni <Media.ini>'
     exit 0
 }
@@ -56,9 +57,7 @@ if ($Command -eq 'Stop') {
     Write-VideoCoverResult 'stopped' 0
 }
 
-if ($X -lt 0 -or $Y -lt 0 -or $Size -lt 64 -or $Size -gt 2048 -or $Radius -lt 1 -or $Radius * 2 -gt $Size) {
-    Write-VideoCoverResult 'Cover placement is missing or out of range.' 2
-}
+if (-not $StateFile) { $StateFile = Join-Path $PSScriptRoot 'VideoCoverState.inc' }
 Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'ProviderOwner.psm1') -DisableNameChecking
 $owner = Open-MediaOwner $OwnerLease
 if ($owner -is [bool]) { Write-VideoCoverResult 'owner' 0 }
@@ -73,7 +72,7 @@ try {
     $null = $stop.Reset()
     $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'VideoCoverWindow.cs.txt'))
     Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms, System.Drawing
-    $reason = [Parallax.VideoCover.Host]::Run($SkinIni, $SkinClass, $X, $Y, $Size, $Radius, $stop, $owner)
+    $reason = [Parallax.VideoCover.Host]::Run($SkinIni, $SkinClass, $StateFile, $stop, $owner)
     Write-VideoCoverResult $reason 0
 } finally {
     if ($null -ne $stop) { $stop.Dispose() }

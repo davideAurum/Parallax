@@ -28,6 +28,7 @@ $script:IdentityPath = '@Resources\User\Settings.inc'
 $script:IgnoredPaths = @(
     '@Resources\Update\State.inc',
     '@Resources\Modules\Media\CaptureState.inc',
+    '@Resources\Modules\Media\VideoCover\VideoCoverState.inc',
     $script:StatusPath,
     $script:DiffPath
 )

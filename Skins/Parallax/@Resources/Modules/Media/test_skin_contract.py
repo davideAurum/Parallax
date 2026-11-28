@@ -1335,6 +1335,23 @@ class SkinContractTests(unittest.TestCase):
         self.assertEqual(numeric(expand(sections['Rainmeter']['Update'])),1000)
         self.assertNotIn('MeasureAlbumSlide',sections)
 
+    def test_video_cover_writer_loads_only_when_on(self):
+        # MediaVideoCover=0 (shipped) loads nothing; 1 loads the state writer in
+        # the player only, paused by Idle pause, after the cover it reports.
+        entry=[line for line in source_lines(ROOT/'Media'/'Media.ini') if not line.startswith(';')]
+        self.assertIn('MediaVideoCover=0',entry)
+        self.assertLess(entry.index('MediaVideoCover=0'),next(i for i,line in enumerate(entry) if line.startswith('@Include')))
+        include='@Include25=#@#Modules\\Media\\VideoCover\\VideoCover#MediaVideoCover#.inc'
+        self.assertIn(include,entry)
+        self.assertNotIn(include,source_lines(ROOT/'Media'/'Setup.ini'))
+        folder=RESOURCES/'Modules'/'Media'/'VideoCover'
+        off=[line for line in source_lines(folder/'VideoCover0.inc') if line.strip() and not line.startswith(';')]
+        self.assertEqual(off,[])
+        on=source_lines(folder/'VideoCover1.inc')
+        for line in ('[MeasureVideoCover]','Group=ParallaxIdlePause','UpdateDivider=#MediaLegacyDivider#'):
+            self.assertIn(line,on)
+        self.assertIn('VideoCoverState=0|0|0|0|0|0,0,0',source_lines(folder/'VideoCoverState.inc'))
+
     def test_geometry_names_the_content_right_edge_once(self):
         # ContentX+ContentWidth cancels to MediaContentRight. Rainmeter stores
         # variables fully expanded, so the long form multiplied Media's load

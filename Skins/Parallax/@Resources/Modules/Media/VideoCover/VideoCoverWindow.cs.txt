@@ -7,6 +7,8 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -73,13 +75,13 @@ namespace Parallax.VideoCover
         }
         // The cover's rounded square and white edge. The video is fitted inside
         // it, so a wide picture leaves the corners as drawn here.
-        public void Draw(Point at, int radius)
+        public void Draw(Point at, int radius, Color color)
         {
             using (Bitmap bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
             {
                 using (Graphics g = Graphics.FromImage(bmp))
                 using (GraphicsPath path = new GraphicsPath())
-                using (SolidBrush fill = new SolidBrush(Color.FromArgb(255, 16, 16, 18)))
+                using (SolidBrush fill = new SolidBrush(color))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     float d = radius * 2, e = Width - 1.5f;
@@ -99,6 +101,79 @@ namespace Parallax.VideoCover
                 Native.UpdateLayeredWindow(Handle, screen, ref to, ref size, mem, ref zero, 0, ref blend, 2);
                 Native.SelectObject(mem, old); Native.DeleteObject(h); Native.DeleteDC(mem); Native.ReleaseDC(IntPtr.Zero, screen);
             }
+        }
+    }
+
+    // Where Media drew its cover, from VideoCoverState.inc. Anything that does
+    // not parse, or says not to cover, reads as no place at all (null).
+    public sealed class Place
+    {
+        public int X, Y, Size, Radius;
+        public Color Fill;
+        public string Text;
+
+        public static Place Parse(string value)
+        {
+            if (value == null) return null;
+            string[] part = value.Trim().Split('|');
+            int x, y, size, radius;
+            if (part.Length != 6 || part[0] != "1" || !Number(part[1], out x) || !Number(part[2], out y) ||
+                !Number(part[3], out size) || !Number(part[4], out radius)) return null;
+            if (size < 64 || size > 2048 || radius < 1 || radius * 2 > size || x > 8192 || y > 8192) return null;
+            return new Place { X = x, Y = y, Size = size, Radius = radius, Fill = ParseColor(part[5]), Text = value.Trim() };
+        }
+
+        static bool Number(string text, out int value)
+        {
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+        }
+
+        // Rainmeter writes colors as r,g,b[,a] or as hex. Always opaque here:
+        // the thumbnail below must not show through. Unreadable is dark gray.
+        static Color ParseColor(string text)
+        {
+            string[] c = text.Split(',');
+            int r, g, b, hex;
+            if (c.Length >= 3 && Number(c[0], out r) && Number(c[1], out g) && Number(c[2], out b) && r < 256 && g < 256 && b < 256)
+                return Color.FromArgb(255, r, g, b);
+            if (c.Length == 1 && (text.Length == 6 || text.Length == 8) &&
+                int.TryParse(text.Substring(0, 6), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out hex))
+                return Color.FromArgb(255, (hex >> 16) & 255, (hex >> 8) & 255, hex & 255);
+            return Color.FromArgb(255, 16, 16, 18);
+        }
+    }
+
+    // Reads the state file only when it has changed. Rainmeter may be writing
+    // it: then the last good value stays until the next look.
+    sealed class StateFile
+    {
+        readonly string path;
+        DateTime stamp;
+        public Place Current;
+
+        public StateFile(string path) { this.path = path; }
+
+        public void Refresh()
+        {
+            try
+            {
+                if (!File.Exists(path)) { Current = null; stamp = DateTime.MinValue; return; }
+                DateTime now = File.GetLastWriteTimeUtc(path);
+                if (now == stamp) return;
+                string value = null;
+                using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (StreamReader reader = new StreamReader(stream))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                        if (line.StartsWith("VideoCoverState=", StringComparison.OrdinalIgnoreCase)) value = line.Substring(16);
+                }
+                if (value == null) return;
+                Current = Place.Parse(value);
+                stamp = now;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -142,7 +217,7 @@ namespace Parallax.VideoCover
 
         // Runs until told to stop. Returns why: "stopped", "owner" (the launching
         // Rainmeter exited) or "skin-gone". skinClass may be empty (tests).
-        public static string Run(string skinTitle, string skinClass, int x, int y, int size, int radius, WaitHandle stop, Process owner)
+        public static string Run(string skinTitle, string skinClass, string statePath, WaitHandle stop, Process owner)
         {
             Native.SetThreadDpiAwarenessContext(new IntPtr(-4));
             Predicate<IntPtr> isSkin = h =>
@@ -151,11 +226,13 @@ namespace Parallax.VideoCover
 
             IntPtr skin = IntPtr.Zero, pip = IntPtr.Zero, thumb = IntPtr.Zero;
             string reason = "stopped";
-            using (Overlay overlay = new Overlay(size))
+            StateFile state = new StateFile(statePath);
+            using (Overlay overlay = new Overlay(64))
             using (System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer())
             using (ApplicationContext context = new ApplicationContext())
             {
                 Point at = Point.Empty;
+                string drawn = null;
                 Size source = Size.Empty;
                 bool shown = false;
                 int ticks = 0;
@@ -188,6 +265,12 @@ namespace Parallax.VideoCover
                     }
                     lost.Restart();
 
+                    if (second) state.Refresh();
+                    Place place = state.Current;
+                    if (place == null) { drop(); return; }
+                    // A new place or color: take the picture down and put it up there.
+                    if (shown && drawn != place.Text) drop();
+
                     // Look for the little window once a second; the rest is a few cheap calls.
                     if (pip != IntPtr.Zero && !(Native.IsWindow(pip) && Native.IsWindowVisible(pip))) { drop(); pip = IntPtr.Zero; }
                     if (!Native.IsWindowVisible(skin)) { drop(); return; }
@@ -195,15 +278,17 @@ namespace Parallax.VideoCover
                     if (pip == IntPtr.Zero) return;
 
                     Native.RECT s; Native.GetWindowRect(skin, out s);
-                    Point want = new Point(s.L + x, s.T + y);
+                    Point want = new Point(s.L + place.X, s.T + place.Y);
+                    int size = place.Size;
                     if (!shown)
                     {
-                        overlay.Show(); at = want; overlay.Draw(at, radius);
+                        overlay.Size = new Size(size, size);
+                        overlay.Show(); at = want; overlay.Draw(at, place.Radius, place.Fill); drawn = place.Text;
                         if (Native.DwmRegisterThumbnail(overlay.Handle, pip, out thumb) != 0) { overlay.Hide(); pip = IntPtr.Zero; return; }
                         shown = true;
                         timer.Interval = ShowingMilliseconds;
                     }
-                    else if (want != at) { at = want; overlay.Draw(at, radius); }
+                    else if (want != at) { at = want; overlay.Draw(at, place.Radius, place.Fill); }
 
                     Native.RECT c; Native.GetClientRect(pip, out c);
                     if (c.R > 0 && c.B > 0 && source != new Size(c.R, c.B))

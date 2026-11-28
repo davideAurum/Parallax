@@ -12,6 +12,15 @@
   <figure><canvas id="now" width="168" height="168"></canvas><figcaption>Follows the video</figcaption></figure>
   <figure><canvas id="loop" width="168" height="168"></canvas><figcaption>Short loop around now</figcaption></figure>
 </div>
+<label>Loop: one picture every
+  <select id="pace">
+    <option value="250">0.25 s</option>
+    <option value="500">0.5 s</option>
+    <option value="1000" selected>1 s</option>
+    <option value="2000">2 s</option>
+  </select>
+</label>
+<label><input type="checkbox" id="fade" checked> Fade between pictures</label>
 <label><input type="checkbox" id="zoom"> Zoom to fill the square</label>
 <p id="status">Reading the page...</p>
 <script src="storyboard.js"></script>

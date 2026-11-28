@@ -317,6 +317,11 @@ real page yet.** Live streams are not handled. If it is wanted, a channel from
 the browser to Media is the next problem, and any extension would also have to be
 distributed.
 
+First look by the user: the loop is much better than following the position, but
+both are very choppy in the popup. The popup then got a choice of pace (0.25 to
+2 s per picture) and a cross-fade, not yet judged. The choppiness comes from the
+source (stills seconds of video apart); the cover cannot make it smoother.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

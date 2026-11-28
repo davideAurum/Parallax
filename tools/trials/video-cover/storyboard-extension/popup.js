@@ -5,6 +5,7 @@
 const status = document.getElementById('status');
 const sheets = new Map();
 let tab, level, info, loopStep = 0;
+let shown = null, next = null, changed = 0;
 
 // Runs inside the page, where the player can be asked directly.
 function readPlayer() {
@@ -35,7 +36,8 @@ function sheet(url) {
   return sheets.get(url);
 }
 
-function draw(id, frame) {
+// alpha below 1 lays the picture over what is already there (the cross-fade).
+function draw(id, frame, alpha = 1) {
   const canvas = document.getElementById(id);
   const context = canvas.getContext('2d');
   const where = Storyboard.locate(level, frame);
@@ -51,9 +53,29 @@ function draw(id, frame) {
     if (h > canvas.height) { h = canvas.height; w = Math.round(h * width / height); }
     left = (canvas.width - w) / 2; top = (canvas.height - h) / 2;
   }
+  context.globalAlpha = alpha;
   context.fillStyle = '#191919';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, x, y, width, height, left, top, w, h);
+  context.globalAlpha = 1;
+}
+
+// The loop: six pictures starting at the current one. With fading, each new one
+// comes in over the last half of its time or less (at most 0.4 s).
+function animate(time) {
+  const pace = Number(document.getElementById('pace').value);
+  if (next === null || time - changed >= pace) {
+    shown = next;
+    const first = Storyboard.frameAt(level, info.time, info.duration);
+    next = Math.min(level.count - 1, first + loopStep);
+    loopStep = (loopStep + 1) % 6;
+    changed = time;
+  }
+  const fade = Math.min(400, pace / 2);
+  const part = document.getElementById('fade').checked && shown !== null ? Math.min(1, (time - changed) / fade) : 1;
+  if (part < 1) draw('loop', shown);
+  draw('loop', next, part);
+  requestAnimationFrame(animate);
 }
 
 async function start() {
@@ -72,12 +94,7 @@ async function start() {
     if (latest) info = latest;
   }, 1000);
   setInterval(() => draw('now', Storyboard.frameAt(level, info.time, info.duration)), 250);
-  setInterval(() => {
-    // Six pictures starting at the current one, four a second.
-    const first = Storyboard.frameAt(level, info.time, info.duration);
-    draw('loop', Math.min(level.count - 1, first + loopStep));
-    loopStep = (loopStep + 1) % 6;
-  }, 250);
+  requestAnimationFrame(animate);
 }
 
 start().catch(error => { status.textContent = 'Could not read this page: ' + error.message; });

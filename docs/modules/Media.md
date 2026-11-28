@@ -1684,8 +1684,10 @@ rule, card values, drawer following the card, card commands, casting line,
 `Test-MediaHeader.ps1` (header, icon). **Not verified:** everything live (the
 checklist is [tv-player-card-live.md](../handoffs/tv-player-card-live.md)), the
 look of the TV view in a running skin, album colors (they follow this PC's cover
-only), and `Test-MediaTransport.ps1` / `Test-MediaNeverStarted.ps1`, which fail on
-the goal branch since stage 2's resume host (their fixtures do not neutralise it).
+only). `Test-MediaTransport.ps1`, `Test-MediaNeverStarted.ps1` and
+`Test-MediaSettings.ps1` pass with the goal branch's fixture fix for stage 2's resume
+host applied (603d5bc); `Test-MediaSettings.ps1`'s synthetic provider gives the TV
+meters empty stand-in measures, so no test reads the user's TV folder.
 
 **Unverified:** the drawer on the live desktop with the real TV (only synthetic
 snapshots so far), how long a pairing lasts, recovery after sleep, other TVs and

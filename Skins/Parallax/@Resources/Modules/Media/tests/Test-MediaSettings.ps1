@@ -386,6 +386,12 @@ function Tripwire() SKIN:Bang('!SetVariable','IdentitySentinel','escaped'); retu
         $pulseDivider=[regex]::Match($productionProvider,'(?m)^\[MeasureMediaPulse\]\r?\n(?:[^\[\r\n][^\r\n]*\r?\n)*?UpdateDivider=([^\r\n]+)\r?$')
         if (-not $pulseDivider.Success) { throw 'Production MeasureMediaPulse must state its own UpdateDivider.' }
         $synthetic+="[MeasureMediaPulse]`nMeasure=Script`nScriptFile=#@#Modules\Media\MediaPulse.lua`nUpdateDivider=$($pulseDivider.Groups[1].Value)`n`n"
+        # The player card on the TV (TvCard.inc): empty stand-ins, so the TV meters
+        # have their measures and the card stays on this PC. The real card would
+        # read the user's TV folder, which a test never does.
+        foreach ($tvMeasure in @('MeasureTvCard','MeasureTvTitle','MeasureTvChannel','MeasureTvCover','MeasureTvTiming','MeasureTvProgress')) {
+            $synthetic+="[$tvMeasure]`nMeasure=String`nString=`nUpdateDivider=-1`n`n"
+        }
         $synthetic+="[MeasureMediaUI]`nMeasure=Script`nScriptFile=#@#Modules\Media\Media.lua`n"
         Write-TestFile (Join-Path $caseRoot '@Resources\Modules\Media\WebNowPlaying.inc') $synthetic
         if (($IdentityFocused -or $QueueToggleFocused) -and $isPlayer) {

@@ -16,7 +16,7 @@ Still unverified: from alpha.17, the sliding gradient with a real cover, a track
 ## On main, not in any release
 
 - Media shows the whole current cover: a wide video thumbnail is no longer cut off at the sides ([details](modules/Media.md#whole-cover-2026-11-27)). Not seen in a running Rainmeter yet.
-- Media's right-click menu chooses between the whole cover picture and zooming to fill the square ([details](modules/Media.md#cover-zoom-2026-11-27)).
+- Media settings (a new Cover row) and the right-click menu choose between the whole cover picture and zooming to fill the square ([details](modules/Media.md#cover-zoom-2026-11-27)).
 
 ## On a goal branch, not on main
 

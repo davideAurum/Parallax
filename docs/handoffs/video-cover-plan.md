@@ -220,6 +220,27 @@ window:
 Not covered: a drag by hand, Chrome's PiP window, transparency, a scaled
 display, refresh and unload, 32-bit.
 
+### Step 3 done: wired into Media (off by default)
+
+`VideoCover1.inc` (loaded when `MediaVideoCover=1`) has the plugin measure, which
+reads the cover meter's own place and size, the player name, the zoom choice, the
+two-column layout and the Idle pause, and a backing meter shown while a video is
+drawn so the thumbnail cannot show around it. A zoomed picture is inset about
+3 px to stay inside the rounded corners. **The stage 1 and 2 worker, state file
+and writer are removed**; the sections above about them are history.
+
+Checked: plugin test 6 of 6 in a separate Rainmeter (now also: nothing drawn for
+another player), `test_skin_contract.py` 40 of 40, idle contract, repaint rule,
+variants, static validation. With the user's approval the 64-bit DLL was copied
+to their Rainmeter `Plugins` folder and the developer copy synced: Rainmeter kept
+running and loaded the plugin. To remove it, delete
+`ParallaxVideoCover.dll` there after unloading the developer copy's Media.
+
+**Not yet seen:** the video in the real Media skin.
+
+**To decide:** the Idle pause ends the video, because watching involves no input.
+It follows the earlier decision that playback does not hold off Idle pause.
+
 Known limits to expect: the thumbnail is drawn over the skin's content, so the
 plugin cannot round its corners (zoomed pictures may need to be inset), and the
 skin's transparency and fading have to be matched by hand.

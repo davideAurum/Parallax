@@ -74,8 +74,30 @@ Show=1
 X=10
 Y=10
 Size=280
+Radius=10
 Zoom=0
+Player=YouTube
+AllowPlayer=YouTube
 SourceTitle=$title
+
+; Another player: nothing may be drawn here.
+[MeasureOther]
+Measure=Plugin
+Plugin=ParallaxVideoCover
+DynamicVariables=1
+Show=1
+X=310
+Y=10
+Size=100
+Player=Spotify
+AllowPlayer=YouTube
+SourceTitle=$title
+
+[MeterOtherBack]
+Meter=Shape
+X=300
+Y=0
+Shape=Rectangle 0,0,120,120 | Fill Color 40,40,44,255 | StrokeWidth 0
 "@
 Set-Content -LiteralPath (Join-Path $run 'Rainmeter.ini') -Encoding Unicode -Value "[Rainmeter]`r`nSkinPath=$skins\`r`nDisableVersionCheck=1`r`nDisableAutoUpdate=1`r`nLogging=1`r`nTrayIcon=0`r`n`r`n[PluginTrial]`r`nActive=1`r`nWindowX=80`r`nWindowY=80`r`nAlwaysOnTop=2`r`nSavePosition=0`r`n"
 
@@ -97,7 +119,7 @@ function Watch-Cover([IntPtr]$skin, [int]$looks = 8) {
 }
 
 try {
-    $source = New-Object Moving($title, (New-Object Drawing.Point(480, 80)))
+    $source = New-Object Moving($title, (New-Object Drawing.Point(620, 80)))
     $source.Show()
     $rainmeter = Start-Process -FilePath $RainmeterPath -ArgumentList ('"{0}"' -f (Join-Path $run 'Rainmeter.ini')) -WorkingDirectory $run -PassThru
     $skin = [IntPtr]::Zero
@@ -115,6 +137,10 @@ try {
     Check ($r.L -eq 120 -and $n -gt $moved.Count / 2) "is already there 50 ms after the window moves: picture $n/$($moved.Count)"
     $b = Watch-Cover $skin
     Check ($b.Changed -ge 6) "keeps updating at the new place $($b.At): changed $($b.Changed)/$($b.Looks)"
+    $r = New-Object Screen0+R; [void][Screen0]::GetWindowRect($skin, [ref]$r)
+    $other = [Screen0]::Grab($r.L + 314, $r.T + 14, 92, 92)
+    $n = @($other | Where-Object { $_ -ne 0x28282C }).Count
+    Check ($n -eq 0) "draws nothing for a player that is not allowed: picture $n/$($other.Count)"
     $source.Close(); $source = $null
     Pump 1500
     $c = Watch-Cover $skin 4

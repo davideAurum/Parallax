@@ -1346,9 +1346,10 @@ class SkinContractTests(unittest.TestCase):
         meters=source_lines(RESOURCES/'Modules'/'Media'/'PlayerMeters.inc')
         self.assertIn('PreserveAspectRatio=(1+#MediaCoverZoom#)',meters)
 
-    def test_video_cover_writer_loads_only_when_on(self):
-        # MediaVideoCover=0 (shipped) loads nothing; 1 loads the state writer in
-        # the player only, paused by Idle pause, after the cover it reports.
+    def test_video_cover_plugin_loads_only_when_on(self):
+        # MediaVideoCover=0 (shipped) loads nothing; 1 loads the plugin measure in
+        # the player only, paused by Idle pause, with a backing meter that stays
+        # hidden until the plugin reports a picture.
         entry=[line for line in source_lines(ROOT/'Media'/'Media.ini') if not line.startswith(';')]
         self.assertIn('MediaVideoCover=0',entry)
         self.assertLess(entry.index('MediaVideoCover=0'),next(i for i,line in enumerate(entry) if line.startswith('@Include')))
@@ -1359,9 +1360,10 @@ class SkinContractTests(unittest.TestCase):
         off=[line for line in source_lines(folder/'VideoCover0.inc') if line.strip() and not line.startswith(';')]
         self.assertEqual(off,[])
         on=source_lines(folder/'VideoCover1.inc')
-        for line in ('[MeasureVideoCover]','Group=ParallaxIdlePause','UpdateDivider=#MediaLegacyDivider#'):
+        for line in ('[MeasureVideoCover]','Plugin=ParallaxVideoCover','Group=ParallaxIdlePause',
+                     'UpdateDivider=#MediaLegacyDivider#','AllowPlayer=YouTube','Zoom=#MediaCoverZoom#',
+                     '[MeterVideoCoverBack]','Hidden=1'):
             self.assertIn(line,on)
-        self.assertIn('VideoCoverState=0|0|0|0|0|0,0,0|0',source_lines(folder/'VideoCoverState.inc'))
 
     def test_geometry_names_the_content_right_edge_once(self):
         # ContentX+ContentWidth cancels to MediaContentRight. Rainmeter stores

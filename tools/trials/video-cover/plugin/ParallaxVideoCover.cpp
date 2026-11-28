@@ -2,9 +2,11 @@
 // picture-in-picture window) on this skin's own window as a DWM thumbnail, so it
 // moves, layers and hides with the skin. Built by Build.ps1 with MSVC.
 //
-// Measure options (with DynamicVariables=1): Show, X, Y, Size (skin pixels), Zoom
-// (1 fills the square), SourceTitle (trials only; empty means picture-in-picture
-// in a known browser). The measure's value is 1 while something is drawn.
+// Measure options (with DynamicVariables=1): Show; X, Y, Size and Radius of the
+// cover (skin pixels); Zoom (1 fills the square); AllowPlayer with Player (when
+// AllowPlayer is given, nothing is drawn unless Player equals it); SourceTitle
+// (tests only; empty means picture-in-picture in a known browser). The measure's
+// value is 1 while something is drawn.
 //
 // The few Rainmeter functions it needs are looked up in the running Rainmeter.dll,
 // so the plugin SDK's header and library are not needed.
@@ -37,7 +39,7 @@ struct Measure {
     HWND source = nullptr;
     HTHUMBNAIL thumb = nullptr;
     bool show = false, zoom = false;
-    int x = 0, y = 0, size = 0;
+    int x = 0, y = 0, size = 0, radius = 0;
     std::wstring sourceTitle;
     RECT dest{}, crop{};
 };
@@ -110,8 +112,12 @@ bool Apply(Measure* m) {
     const int cw = client.right, ch = client.bottom;
     if (cw <= 0 || ch <= 0) return m->dest.right > m->dest.left;
 
-    // One pixel in from the cover's edge, so its frame stays visible.
-    const int inner = m->size - 2;
+    // In from the cover's edge so its frame stays visible. A zoomed picture has
+    // square corners, so it comes in far enough for them to stay inside the
+    // rounded ones (radius * (1 - 1/sqrt 2), rounded up).
+    int inset = 1;
+    if (m->zoom && (m->radius * 3 + 9) / 10 > inset) inset = (m->radius * 3 + 9) / 10;
+    const int inner = m->size - 2 * inset;
     RECT crop{0, 0, cw, ch};
     int w = inner, h = MulDiv(inner, ch, cw);
     if (h > inner) { h = inner; w = MulDiv(inner, cw, ch); }
@@ -149,6 +155,9 @@ extern "C" __declspec(dllexport) void Reload(void* data, void* rm, double* maxVa
     Measure* m = static_cast<Measure*>(data);
     if (!ReadFormula) return;
     m->show = ReadFormula(rm, L"Show", 0) == 1;
+    const std::wstring allowed = ReadString(rm, L"AllowPlayer", L"", TRUE);
+    if (!allowed.empty() && allowed != ReadString(rm, L"Player", L"", TRUE)) m->show = false;
+    m->radius = static_cast<int>(ReadFormula(rm, L"Radius", 0) + 0.5);
     m->zoom = ReadFormula(rm, L"Zoom", 0) == 1;
     m->x = static_cast<int>(ReadFormula(rm, L"X", 0) + 0.5);
     m->y = static_cast<int>(ReadFormula(rm, L"Y", 0) + 0.5);

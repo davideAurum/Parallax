@@ -17,8 +17,10 @@ The first row has no risk of its own and could ship by itself.
 
 ## Decisions for the owner, in order
 
-1. **One release or two?** Proposal: ship the cover choice in the next release;
-   ship live video and preview later, marked experimental like the Spotify queue.
+1. **One release or two?** **Decided 2026-11-28: two.** The whole thumbnail and
+   cover choice in the next release; live video and preview later, marked
+   experimental like the Spotify queue. The first part is mixed into this branch's
+   history with the video work, so it needs its own branch from `main`.
 2. **Bundle our plugin?** `AGENTS.md` requires an explicit approval. It would be
    the first binary of our own in the package: unsigned, so security software may
    object (untested). Our code is MIT like the repository; it uses no plugin SDK

@@ -192,14 +192,12 @@ void Choose(Measure* m) {
 // The part of the source window to draw, in its client pixels.
 bool Wanted(Measure* m, const RECT& client, RECT* part) {
     if (m->wholeWindow) { *part = client; return true; }
-    RECT screen{};
-    POINT origin{0, 0};
-    if (!m->follower || IsIconic(m->source) || !m->follower->Read(&screen) || !ClientToScreen(m->source, &origin)) return false;
-    OffsetRect(&screen, -origin.x, -origin.y);
-    if (!IntersectRect(part, &screen, &client)) return false;
+    RECT video{};
+    if (!m->follower || IsIconic(m->source) || !m->follower->Read(&video)) return false;
+    if (!IntersectRect(part, &video, &client)) return false;
     // Mostly scrolled or pushed out of the window: better nothing than a sliver.
     const long long seen = static_cast<long long>(part->right - part->left) * (part->bottom - part->top);
-    const long long all = static_cast<long long>(screen.right - screen.left) * (screen.bottom - screen.top);
+    const long long all = static_cast<long long>(video.right - video.left) * (video.bottom - video.top);
     return seen * 2 >= all;
 }
 

@@ -189,6 +189,16 @@ try {
     Pump 4000
     $a = Look-Part; Pump 400; $b = Look-Part
     Check ((Count-Video $a) -gt $a.Count * 0.9 -and (Count-Red $a) -eq 0 -and ($a -join ',') -ne ($b -join ',')) "draws only the element, moving: video $(Count-Video $a)/$($a.Count), page $(Count-Red $a)"
+    # Dragged: looked at straight after each of many moves, it must still be the
+    # element and nothing of the page around it.
+    $worst = 3249; $red = 0
+    for ($i = 1; $i -le 20; $i++) {
+        $page.Location = New-Object Drawing.Point((620 + ($i % 10) * 24), (380 + ($i % 7) * 20))
+        Pump 90
+        $px = Look-Part; $worst = [Math]::Min($worst, (Count-Video $px)); $red = [Math]::Max($red, (Count-Red $px))
+    }
+    Check ($worst -gt 3000 -and $red -eq 0) "stays on the element while the window is dragged: least video $worst/3249, most page $red"
+    $page.Location = New-Object Drawing.Point(620, 380); Pump 700
     $page.Video.Bounds = New-Object Drawing.Rectangle(150, 150, 240, 135); Pump 1500
     $c = Look-Part
     Check ((Count-Video $c) -gt $c.Count * 0.9 -and (Count-Red $c) -eq 0) "follows the element when it moves and resizes: video $(Count-Video $c)/$($c.Count), page $(Count-Red $c)"

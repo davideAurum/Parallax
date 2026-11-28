@@ -378,6 +378,13 @@ browser tab. `Test-Plugin.ps1` 14 of 14, including the title changing and
 returning. **Untried on a real tab.** Also untried: Edge, non-English title
 formats, and the cost of Chrome accessibility with large pages.
 
+**Dragging the source window (user report, 2026-11-28):** the cover showed
+other parts of the window, late. The video's rectangle was kept in screen
+coordinates and converted against the window's current place. It is now kept
+relative to the window and not re-read while the window is moving. New test: 20
+moves, looked at straight after each, always the element and no page (15 of 15
+in all). Not yet seen with a real Chrome window.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

@@ -5,6 +5,7 @@
 #pragma once
 #include <windows.h>
 #include <uiautomation.h>
+#include <climits>
 #include "PageTitle.h"
 #include <condition_variable>
 #include <mutex>
@@ -30,7 +31,9 @@ public:
     Follower(const Follower&) = delete;
     Follower& operator=(const Follower&) = delete;
 
-    // The element's rectangle in screen pixels, if it is on screen now.
+    // The element's rectangle in the window's own client pixels, if it is on
+    // screen now. Kept relative to the window, so that dragging the window does
+    // not move what is cut out.
     bool Read(RECT* out) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!known_) return false;
@@ -97,6 +100,10 @@ private:
             }
             RECT rect{};
             bool known = false;
+            // Where the window is, before and after asking. Chrome reports screen
+            // positions, and they trail behind a window that is being moved.
+            POINT before{0, 0}, after{0, 0};
+            ClientToScreen(window_, &before);
             if (found) {
                 BOOL offscreen = TRUE;
                 if (SUCCEEDED(found->get_CurrentBoundingRectangle(&rect)) &&
@@ -110,7 +117,14 @@ private:
                     found = nullptr;
                 }
             }
-            Publish(known, rect);
+            ClientToScreen(window_, &after);
+            const bool moving = before.x != after.x || before.y != after.y || before.x != last_.x || before.y != last_.y;
+            last_ = after;
+            // While it moves, what was last read at rest still holds.
+            if (!moving) {
+                OffsetRect(&rect, -before.x, -before.y);
+                Publish(known, rect);
+            }
             // Walking a large page costs: look less often while there is no video.
             misses = found ? 0 : misses + 1;
             if (!Pause(found ? 200 : (misses > 5 ? 3000 : 1000))) break;
@@ -126,5 +140,6 @@ private:
     std::condition_variable wake_;
     bool stop_ = false, known_ = false;
     RECT rect_{};
+    POINT last_{LONG_MIN, LONG_MIN};   // follower thread only
     std::thread thread_;   // last: it uses everything above
 };

@@ -13,7 +13,11 @@ Add-Type -AssemblyName System.Security
 
 $script:Utf8 = [Text.UTF8Encoding]::new($false, $true)
 $script:PairingEntropy = [Text.Encoding]::ASCII.GetBytes('Parallax.Media.YouTube.Pairing.v1')
-$script:RuntimeFiles = @('pairing.dpapi', 'tv.snapshot', 'tv.request', 'stop.request', 'enabled.intent', 'launch.id', 'events.log', 'events.old.log')
+$script:RuntimeFiles = @('pairing.dpapi', 'tv.snapshot', 'tv.request', 'stop.request', 'enabled.intent', 'launch.id', 'events.log', 'events.old.log', 'tv.cover1.jpg', 'tv.cover2.jpg')
+# The current video's thumbnail: two slots, written alternately, so a reader
+# never sees a half-written picture and Rainmeter never shows a cached old one.
+$script:CoverFiles = @('tv.cover1.jpg', 'tv.cover2.jpg')
+$script:CoverLimit = 262144
 $script:States = @('not_paired', 'connecting', 'ready', 'no_screen', 'offline', 'pair_again', 'error', 'stopped')
 $script:PlayNames = @('unknown', 'idle', 'ended', 'playing', 'paused', 'loading', 'cued', 'ad')
 $script:UpNextNames = @('known', 'unknown', 'end', 'none')
@@ -206,10 +210,12 @@ function New-TvSnapshot {
         [long]$Observed = 0, [long]$ValidUntil = 0, [long]$RetryAt = 0,
         [string]$Play = '', [long]$PositionMs = 0, [long]$PositionAtMs = 0, [long]$DurationMs = 0,
         [string]$UpNext = '', [string]$List = '', [int]$Total = 0,
-        [AllowEmptyString()][string]$Notice = '', [AllowEmptyString()][string]$CurrentTitle = '', [string[]]$Titles = @()
+        [AllowEmptyString()][string]$Notice = '', [AllowEmptyString()][string]$CurrentTitle = '', [string[]]$Titles = @(),
+        [AllowEmptyString()][string]$CurrentChannel = '', [int]$Cover = 0
     )
     return [pscustomobject]@{ State = $State; Observed = $Observed; ValidUntil = $ValidUntil; RetryAt = $RetryAt; Play = $Play; PositionMs = $PositionMs
-        PositionAtMs = $PositionAtMs; DurationMs = $DurationMs; UpNext = $UpNext; List = $List; Total = $Total; Notice = $Notice; CurrentTitle = $CurrentTitle; Titles = [string[]]@($Titles) }
+        PositionAtMs = $PositionAtMs; DurationMs = $DurationMs; UpNext = $UpNext; List = $List; Total = $Total; Notice = $Notice; CurrentTitle = $CurrentTitle; Titles = [string[]]@($Titles)
+        CurrentChannel = $CurrentChannel; Cover = $Cover }
 }
 
 function ConvertTo-TvSnapshotText {
@@ -219,13 +225,14 @@ function ConvertTo-TvSnapshotText {
     foreach ($value in @($s.Observed, $s.ValidUntil, $s.RetryAt, $s.PositionMs, $s.PositionAtMs, $s.DurationMs)) {
         if ($value -lt 0 -or $value -gt 253402300000000) { throw 'Invalid TV snapshot number.' }
     }
+    if ($s.Cover -lt 0 -or $s.Cover -gt $script:CoverFiles.Count) { throw 'Invalid TV snapshot cover.' }
     $ready = $s.State -ceq 'ready'
     if ($ready) {
         if ($s.Observed -lt 1 -or $s.ValidUntil -le $s.Observed -or $s.Play -cnotin $script:PlayNames -or $s.UpNext -cnotin $script:UpNextNames -or $s.List -cnotin $script:ListKinds) { throw 'Invalid ready TV snapshot.' }
         if ($s.Titles.Count -gt $script:RowLimit -or $s.Total -lt $s.Titles.Count -or ($s.UpNext -cne 'known' -and $s.Titles.Count -ne 0)) { throw 'Invalid TV snapshot rows.' }
     } else {
         # Outside 'ready' nothing about what plays is kept.
-        if ($s.Observed -ne 0 -or $s.Play -or $s.UpNext -or $s.List -or $s.Total -ne 0 -or $s.Titles.Count -ne 0 -or $s.CurrentTitle -or $s.PositionMs -ne 0 -or $s.DurationMs -ne 0 -or $s.Notice -cin @('sent', 'queue_changed')) { throw 'Nonready TV snapshot holds live data.' }
+        if ($s.Observed -ne 0 -or $s.Play -or $s.UpNext -or $s.List -or $s.Total -ne 0 -or $s.Titles.Count -ne 0 -or $s.CurrentTitle -or $s.CurrentChannel -or $s.Cover -ne 0 -or $s.PositionMs -ne 0 -or $s.DurationMs -ne 0 -or $s.Notice -cin @('sent', 'queue_changed')) { throw 'Nonready TV snapshot holds live data.' }
     }
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add('PARALLAX_TV_V1')
@@ -243,6 +250,11 @@ function ConvertTo-TvSnapshotText {
     $lines.Add('count=' + $s.Titles.Count)
     $lines.Add('notice=' + $s.Notice)
     $lines.Add('current_title=' + (ConvertTo-TvHex $s.CurrentTitle))
+    # Added for Media's player card (stage 3). A reader also takes a snapshot
+    # without these two lines, from a worker started before an update.
+    $lines.Add('current_channel=' + (ConvertTo-TvHex $s.CurrentChannel))
+    # The slot of the current video's thumbnail (tv.cover<n>.jpg), or empty.
+    $lines.Add('cover=' + $(if ($s.Cover -gt 0) { [string]$s.Cover } else { '' }))
     # An empty title means not known (yet): the reader shows a placeholder.
     for ($index = 0; $index -lt $s.Titles.Count; $index++) { $lines.Add('title' + ($index + 1) + '=' + (ConvertTo-TvHex $s.Titles[$index])) }
     $text = ($lines -join "`n") + "`n"
@@ -268,6 +280,28 @@ function Read-TvSnapshotFields {
         if ($line -cmatch '\A([a-z_0-9]+)=(.*)\z') { $fields[$Matches[1]] = $Matches[2] }
     }
     return $fields
+}
+
+# ------------------------------------------------------------------ thumbnail
+# Only the current video's picture, in one of two fixed files; nothing else
+# about what played is kept. Forget and Stop remove both.
+
+function Test-TvJpeg {
+    # A JPEG of a sensible size: starts FF D8 FF and ends FF D9.
+    param([AllowNull()][byte[]]$Bytes)
+    if ($null -eq $Bytes -or $Bytes.Length -lt 128 -or $Bytes.Length -gt $script:CoverLimit) { return $false }
+    return ($Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xD8 -and $Bytes[2] -eq 0xFF -and $Bytes[$Bytes.Length - 2] -eq 0xFF -and $Bytes[$Bytes.Length - 1] -eq 0xD9)
+}
+
+function Save-TvCover {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][ValidateRange(1, 2)][int]$Slot, [Parameter(Mandatory)][byte[]]$Bytes)
+    if (-not (Test-TvJpeg $Bytes)) { throw 'Not a usable thumbnail.' }
+    Write-TvFile $Root $script:CoverFiles[$Slot - 1] $Bytes
+}
+
+function Remove-TvCovers {
+    param([Parameter(Mandatory)][string]$Root)
+    foreach ($name in $script:CoverFiles) { try { $null = Remove-TvFile $Root $name } catch {} }
 }
 
 # ------------------------------------------------------------------ requests
@@ -372,6 +406,6 @@ function Get-TvSafeName {
 
 Export-ModuleMember -Function Get-TvUnixTime, Get-TvDataRoot, Resolve-TvPrivatePath, Initialize-TvPrivateDirectory, Test-TvFolderPrivate, Get-TvRuntimePath, Write-TvFile, Remove-TvFile,
     New-TvPairing, Save-TvPairing, Read-TvPairing, Test-TvPaired,
-    New-TvSnapshot, ConvertTo-TvSnapshotText, Publish-TvSnapshot, Read-TvSnapshotFields,
+    New-TvSnapshot, ConvertTo-TvSnapshotText, Publish-TvSnapshot, Read-TvSnapshotFields, Test-TvJpeg, Save-TvCover, Remove-TvCovers,
     Write-TvRequest, Read-TvRequest, Set-TvIntent, Test-TvIntent, Request-TvStop, Test-TvStop, Clear-TvStop, New-TvLaunchId, Test-TvLaunchId,
     Write-TvDiagnostic, Get-TvSafeName

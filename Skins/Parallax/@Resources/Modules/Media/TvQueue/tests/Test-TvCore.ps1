@@ -84,6 +84,9 @@ Assert-Throws { ConvertFrom-TvPairAnswer '<html>' } 'a non-JSON pairing answer i
 Assert-Check ((ConvertFrom-TvTokenAnswer '{"screens":[{"screenId":"S1","loungeToken":"T2"}]}') -ceq 'T2') 'token answer read'
 Assert-Throws { ConvertFrom-TvTokenAnswer '{"screens":[]}' } 'an empty token answer is refused'
 Assert-Check ((ConvertFrom-TvTitleAnswer '{"title":"Song\u0000 One"}') -ceq 'Song  One' -and (ConvertFrom-TvTitleAnswer 'x') -ceq '') 'title answer read; junk gives no title'
+$video = ConvertFrom-TvVideoAnswer '{"title":"A","author_name":"Chan\u202Enel"}'
+Assert-Check ($video.Title -ceq 'A' -and $video.Channel -ceq 'Chan nel' -and (ConvertFrom-TvVideoAnswer 'x').Channel -ceq '') 'the channel name is read and cleaned; junk gives none'
+Assert-Check ((New-TvThumbRequest $ids[0]).Url -ceq ('https://i.ytimg.com/vi/' + $ids[0] + '/mqdefault.jpg') -and -not (New-TvThumbRequest $ids[0]).Token) 'a thumbnail is asked of the public thumbnail host by video id only'
 $long = Limit-TvText ([string]::new([char]0x00E9, 400)) 512
 Assert-Check ([Text.Encoding]::UTF8.GetByteCount($long) -le 512 -and $long.Length -eq 256) 'long text is cut at a character boundary'
 
@@ -188,6 +191,19 @@ try {
     Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State 'buffering') } 'unknown states are refused'
     Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State ready -Observed 5 -ValidUntil 50 -Play playing -UpNext known -List list -Total 30 -Titles ([string[]](1..21 | ForEach-Object { 't' }))) } 'at most 20 rows'
     Assert-Check ((ConvertTo-TvSnapshotText (New-TvSnapshot -State stopped)).Contains("`nstate=stopped`n")) 'a stopped snapshot'
+    $card = ConvertTo-TvSnapshotText (New-TvSnapshot -State ready -Observed 5 -ValidUntil 50 -Play paused -UpNext none -List none -CurrentTitle 'T' -CurrentChannel 'Chan' -Cover 2)
+    Assert-Check ($card.Contains("`ncurrent_title=54`ncurrent_channel=4368616E`ncover=2`n")) 'the channel (hex) and thumbnail slot follow the current title'
+    Assert-Check ($text.Contains("`ncurrent_channel=`ncover=`n")) 'an unknown channel and no thumbnail are empty'
+    Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State offline -CurrentChannel 'x') } 'a nonready snapshot cannot hold a channel'
+    Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State offline -Cover 1) } 'a nonready snapshot names no thumbnail'
+    Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State ready -Observed 5 -ValidUntil 50 -Play paused -UpNext none -List none -Cover 3) } 'only two thumbnail slots'
+    $jpeg = [byte[]](@(0xFF, 0xD8, 0xFF, 0xE0) + @(1) * 200 + @(0xFF, 0xD9))
+    Assert-Check ((Test-TvJpeg $jpeg) -and -not (Test-TvJpeg ([byte[]](@(0x89, 0x50) + @(1) * 200))) -and -not (Test-TvJpeg ([byte[]](@(0xFF, 0xD8, 0xFF) + @(1) * 300000 + @(0xFF, 0xD9))))) 'a thumbnail must be a JPEG under 256 KB'
+    Assert-Throws { Save-TvCover $root 1 ([byte[]](1..200)) } 'anything else is not saved'
+    Save-TvCover $root 2 $jpeg
+    Assert-Check ([IO.File]::Exists((Join-Path $root 'tv.cover2.jpg'))) 'a thumbnail is saved in its slot'
+    Remove-TvCovers $root
+    Assert-Check (-not [IO.File]::Exists((Join-Path $root 'tv.cover2.jpg'))) 'and removed'
 
     $now = Get-TvUnixTime
     Write-TvRequest $root next -Now $now
@@ -227,6 +243,7 @@ Assert-Throws { Set-TvEndpointForTest -LoungeBase 'https://example.com/api' -Tit
 $standIn = Start-TvStandIn
 try {
     Set-TvEndpointForTest -LoungeBase $standIn.LoungeBase -TitleBase $standIn.TitleBase
+    Assert-Check ((New-TvThumbRequest $ids[0]).Url -like 'http://127.0.0.1:*/vi/*') 'test endpoints also move thumbnails to the stand-in'
     $state = $standIn.State
     $state.Titles[$ids[1]] = 'Stand-in title'
     $result = Invoke-TvHttp (New-TvPairRequest '123456789012')

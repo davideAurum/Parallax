@@ -76,6 +76,13 @@ try {
     $state.Titles[$ids[1]] = 'Song one'
     $state.Titles[$ids[2]] = 'Song two'
     $state.Titles[$ids[3]] = 'Song three'
+    # Made-up channel names and thumbnails (JPEG-shaped bytes, nothing real).
+    $state.Channels[$ids[0]] = 'Channel zero'
+    $state.Channels[$ids[1]] = 'Channel one'
+    function New-FakeJpeg([byte]$Fill) { $b = [byte[]](@(0xFF, 0xD8, 0xFF, 0xE0) + @($Fill) * 300 + @(0xFF, 0xD9)); return ,$b }
+    $thumb0 = New-FakeJpeg 7; $thumb1 = New-FakeJpeg 9
+    $state.Thumbs[$ids[0]] = $thumb0
+    $state.Thumbs[$ids[1]] = $thumb1
     $worker = New-TvWorker $root $pairing $true
     Step-TvWorker $worker 50
     Assert-Check ($state.Binds -eq 1 -and $null -ne $worker.Session -and $null -ne $worker.Poll) 'the worker binds one session and opens its event stream'
@@ -86,6 +93,12 @@ try {
     Step-Until $worker { $s = Snap $root; $s['title1'] -and $s['title2'] -and $s['title3'] -and $s['current_title'] } -What 'titles'
     $snap = Snap $root
     Assert-Check ($snap['current_title'] -ceq (Hex 'Song zero') -and $snap['title1'] -ceq (Hex 'Song one') -and $snap['title3'] -ceq (Hex 'Song three')) 'titles come from oEmbed for the current video and the rows'
+    Assert-Check ($snap['current_channel'] -ceq (Hex 'Channel zero')) 'the channel name comes from the same oEmbed answer'
+    Step-Until $worker { (Snap $root)['cover'] -ceq '1' } -Seconds 15 -What 'the thumbnail'
+    $cover1 = Join-Path $root 'tv.cover1.jpg'
+    Assert-Check ([IO.File]::Exists($cover1) -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($cover1)) -ceq [Convert]::ToBase64String($thumb0)) 'the current video''s thumbnail is kept in the private folder, slot 1'
+    $thumbLog = @($state.Log | Where-Object { $_.Path -like '/vi/*' })
+    Assert-Check ($thumbLog.Count -eq 1 -and $thumbLog[0].Path -ceq ('/vi/' + $ids[0] + '/mqdefault.jpg') -and -not $thumbLog[0].Token) 'one thumbnail request: the video id only, no token'
     Step-Until $worker { $worker.Titles.ContainsKey($ids[4]) } -What 'a missing title'
     Assert-Check (-not (Snap $root)['title4']) 'a video oEmbed does not know keeps an empty title'
     $lookups = @($state.Log | Where-Object { $_.Path -ceq '/oembed' }).Count
@@ -106,6 +119,9 @@ try {
     Step-Until $worker { (Snap $root)['title1'] -ceq (Hex 'Song two') -and (Snap $root)['play'] -ceq 'playing' } -What 'next video'
     $snap = Snap $root
     Assert-Check ($snap['current_title'] -ceq (Hex 'Song one') -and $snap['total'] -ceq '28' -and [long]$snap['observed'] -gt $observedBefore) 'next: events still arrive; rows move on under a newer observed time'
+    Step-Until $worker { (Snap $root)['cover'] -ceq '2' } -Seconds 15 -What 'the next thumbnail'
+    Assert-Check ([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'tv.cover2.jpg'))) -ceq [Convert]::ToBase64String($thumb1) -and (Snap $root)['current_channel'] -ceq (Hex 'Channel one')) 'a new video: its thumbnail goes in the other slot, with its channel'
+    Assert-Check (@($state.Log | Where-Object { $_.Path -like '/vi/*' }).Count -eq 2) 'each video''s thumbnail is fetched once'
     Write-TvRequest $root play
     for ($i = 0; $i -lt 20; $i++) { Step-TvWorker $worker 20 }
     Assert-Check (@($state.Commands | Where-Object { $_.Name -ceq 'play' }).Count -eq 1) 'play is sent once'
@@ -117,6 +133,9 @@ try {
     Step-Until $worker { (Snap $root)['total'] -ceq '25' } -What 'the jump'
     $jump = @($state.Commands | Where-Object { $_.Name -ceq 'setPlaylist' })
     Assert-Check ($jump.Count -eq 1 -and $jump[0].Fields['videoId'] -ceq $ids[4] -and $jump[0].Fields['currentIndex'] -ceq '4' -and $jump[0].Fields['listId'] -ceq 'RDmix0001' -and $jump[0].Sid -ceq 'SID-1') 'a row click jumps by video, index and list on the same session'
+    Step-Until $worker { @($state.Log | Where-Object { $_.Path -like '/vi/*' }).Count -ge 3 } -What 'a missing thumbnail'
+    for ($i = 0; $i -lt 10; $i++) { Step-TvWorker $worker 20 }
+    Assert-Check ((Snap $root)['cover'] -ceq '' -and @($state.Log | Where-Object { $_.Path -like '/vi/*' }).Count -eq 3) 'no thumbnail: the snapshot names none (never the last video''s), and it is not asked again at once'
     Write-TvRequest $root jump -Row 1 -Observed 12345
     Step-Until $worker { (Snap $root)['notice'] -ceq 'queue_changed' } -What 'queue_changed'
     Assert-Check (@($state.Commands | Where-Object { $_.Name -ceq 'setPlaylist' }).Count -eq 1) 'a click on rows this worker never showed sends nothing and says the queue changed'
@@ -225,6 +244,9 @@ try {
     Assert-Check ($script:launches.Count -eq $count + 1 -and -not (Test-TvStop $root)) 'Start lifts the barrier'
     Invoke-As 'Forget' $root
     Assert-Check (-not (Test-TvPaired $root) -and -not [IO.File]::Exists((Join-Path $root 'events.log')) -and (Snap $root)['state'] -ceq 'not_paired' -and -not (Test-TvIntent $root)) 'Forget removes the pairing and the diagnostics'
+    Save-TvCover $root 1 (New-FakeJpeg 3); Save-TvCover $root 2 (New-FakeJpeg 4)
+    Invoke-As 'Forget' $root
+    Assert-Check (-not [IO.File]::Exists((Join-Path $root 'tv.cover1.jpg')) -and -not [IO.File]::Exists((Join-Path $root 'tv.cover2.jpg'))) 'Forget removes the thumbnails'
     Assert-Check ($state.Errors.Count -eq 0) ('the stand-in saw no errors: ' + (@($state.Errors) -join '; '))
 } finally {
     Stop-TvStandIn $standIn

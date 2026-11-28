@@ -16,7 +16,9 @@ $suiteSourcePath = Join-Path $PSScriptRoot 'TvReaderSuite.luatest'
 # Further pairs: production source, its copy's name, suite, its copy's name.
 $others = @(
     @([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\Connections\TvConnections.lua')), 'TvConnections.lua', (Join-Path $PSScriptRoot 'TvConnectionsSuite.luatest'), 'TvConnectionsSuite.lua'),
-    @([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\MediaLifecycle.lua')), 'MediaLifecycle.lua', (Join-Path $PSScriptRoot 'TvLifecycleSuite.luatest'), 'TvLifecycleSuite.lua')
+    @([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\MediaLifecycle.lua')), 'MediaLifecycle.lua', (Join-Path $PSScriptRoot 'TvLifecycleSuite.luatest'), 'TvLifecycleSuite.lua'),
+    # Media's player card: one field for a meter (stage 3).
+    @([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\TvField.lua')), 'TvField.lua', (Join-Path $PSScriptRoot 'TvFieldSuite.luatest'), 'TvFieldSuite.lua')
 )
 $tempParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $runRoot = [IO.Path]::GetFullPath((Join-Path $tempParent ('Parallax-TvReader-test-' + [Guid]::NewGuid().ToString('N'))))
@@ -93,7 +95,8 @@ function AuditAndQuit()
         local total, lines = 0, {}
         for _, pair in ipairs({ { [=[$suitePath]=], [=[$productionPath]=] },
             { [=[$runRoot\TvConnectionsSuite.lua]=], [=[$runRoot\TvConnections.lua]=] },
-            { [=[$runRoot\TvLifecycleSuite.lua]=], [=[$runRoot\MediaLifecycle.lua]=] } }) do
+            { [=[$runRoot\TvLifecycleSuite.lua]=], [=[$runRoot\MediaLifecycle.lua]=] },
+            { [=[$runRoot\TvFieldSuite.lua]=], [=[$runRoot\TvField.lua]=] } }) do
             local suite = dofile(pair[1])
             local count, cases = suite.run(pair[2])
             total = total + count

@@ -13,6 +13,8 @@ $ErrorActionPreference = 'Stop'
 
 $script:LoungeBase = 'https://www.youtube.com/api/lounge'
 $script:TitleBase = 'https://www.youtube.com/oembed'
+# YouTube's public thumbnail host: one fixed-size picture per video id.
+$script:ThumbBase = 'https://i.ytimg.com/vi'
 $script:RemoteName = 'Parallax'
 $script:UserAgent = 'Parallax-Media/1'
 # One frame of the event stream, and one HTTP answer, are never larger.
@@ -31,12 +33,16 @@ function Set-TvEndpointForTest {
     # Test-only: points requests at a stand-in on this PC. Only plain HTTP to
     # 127.0.0.1 is accepted, so nothing can redirect the worker elsewhere, and
     # nothing in the shipped skin calls this.
-    param([Parameter(Mandatory)][string]$LoungeBase, [Parameter(Mandatory)][string]$TitleBase)
-    foreach ($url in @($LoungeBase, $TitleBase)) {
+    # Thumbnails go to the title stand-in's /vi unless named: a test can never
+    # reach the real thumbnail host by leaving it out.
+    param([Parameter(Mandatory)][string]$LoungeBase, [Parameter(Mandatory)][string]$TitleBase, [string]$ThumbBase = '')
+    if (-not $ThumbBase -and $TitleBase -cmatch '\A(http://127\.0\.0\.1:[0-9]{2,5})/') { $ThumbBase = $Matches[1] + '/vi' }
+    foreach ($url in @($LoungeBase, $TitleBase, $ThumbBase)) {
         if ($url -cnotmatch '\Ahttp://127\.0\.0\.1:[0-9]{2,5}/[A-Za-z0-9/_-]*\z') { throw 'Test endpoints must be http://127.0.0.1:<port>/...' }
     }
     $script:LoungeBase = $LoungeBase.TrimEnd('/')
     $script:TitleBase = $TitleBase.TrimEnd('/')
+    $script:ThumbBase = $ThumbBase.TrimEnd('/')
 }
 
 function Test-TvVideoId { param([AllowNull()][object]$Value); return ($Value -is [string] -and $Value -cmatch $script:VideoIdPattern) }
@@ -237,6 +243,14 @@ function New-TvTitleRequest {
     return [pscustomobject]@{ Method = 'GET'; Url = ($script:TitleBase + '?format=json&url=' + $watch); Body = ''; Token = '' }
 }
 
+function New-TvThumbRequest {
+    # The video's medium thumbnail (320x180, no letterbox bars) from YouTube's
+    # public thumbnail host: sends only the video id in the path, no token.
+    param([Parameter(Mandatory)][string]$VideoId)
+    if (-not (Test-TvVideoId $VideoId)) { throw 'Invalid video id.' }
+    return [pscustomobject]@{ Method = 'GET'; Url = ($script:ThumbBase + '/' + $VideoId + '/mqdefault.jpg'); Body = ''; Token = '' }
+}
+
 function ConvertFrom-TvPairAnswer {
     # The pairing answer's screen: id, token and name. Throws when it lacks one.
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
@@ -267,6 +281,17 @@ function ConvertFrom-TvTitleAnswer {
     try { $answer = ConvertFrom-TvJson $Text -Limit 65536 } catch { return '' }
     if ($answer -isnot [Collections.IDictionary] -or -not $answer.ContainsKey('title')) { return '' }
     return (Limit-TvText $answer['title'] 512)
+}
+
+function ConvertFrom-TvVideoAnswer {
+    # oEmbed's title and channel name (author_name). Either may be empty.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $none = [pscustomobject]@{ Title = ''; Channel = '' }
+    try { $answer = ConvertFrom-TvJson $Text -Limit 65536 } catch { return $none }
+    if ($answer -isnot [Collections.IDictionary]) { return $none }
+    $title = if ($answer.ContainsKey('title')) { Limit-TvText $answer['title'] 512 } else { '' }
+    $channel = if ($answer.ContainsKey('author_name')) { Limit-TvText $answer['author_name'] 200 } else { '' }
+    return [pscustomobject]@{ Title = $title; Channel = $channel }
 }
 
 function Limit-TvText {
@@ -513,7 +538,8 @@ function Get-TvFailureStatus {
 function Invoke-TvHttp {
     # One short request. Never throws for HTTP or network failures; the body is
     # read only up to the limit. Errors carry no request text (it holds tokens).
-    param([Parameter(Mandatory)][object]$Request, [ValidateRange(1,60)][int]$TimeoutSeconds = 20, [int]$Limit = $script:BodyLimit)
+    # -Binary: the body as bytes (Data) instead of text, for a thumbnail.
+    param([Parameter(Mandatory)][object]$Request, [ValidateRange(1,60)][int]$TimeoutSeconds = 20, [int]$Limit = $script:BodyLimit, [switch]$Binary)
     $response = $null
     try {
         $web = New-TvWebRequest $Request $TimeoutSeconds
@@ -528,6 +554,7 @@ function Invoke-TvHttp {
                 if ($memory.Length + $read -gt $Limit) { return [pscustomobject]@{ Status = -1; Text = ''; Kind = 'too_large' } }
                 $memory.Write($buffer, 0, $read)
             }
+            if ($Binary) { return [pscustomobject]@{ Status = [int]$response.StatusCode; Text = ''; Data = [byte[]]$memory.ToArray(); Kind = '' } }
             $text = [Text.Encoding]::UTF8.GetString($memory.ToArray())
         } finally { $memory.Dispose() }
         return [pscustomobject]@{ Status = [int]$response.StatusCode; Text = $text; Kind = '' }
@@ -618,6 +645,6 @@ function Close-TvPoll {
 Export-ModuleMember -Function Get-TvUnixMs, Set-TvEndpointForTest, Test-TvVideoId, Test-TvListId, ConvertFrom-TvJson,
     New-TvFrameReader, Read-TvFrames, ConvertTo-TvEvents, Get-TvEventFields,
     New-TvSession, Update-TvSession, New-TvBindRequest, New-TvPollRequest, New-TvCommandRequest, New-TvLeaveRequest,
-    New-TvPairRequest, New-TvTokenRequest, New-TvTitleRequest, ConvertFrom-TvPairAnswer, ConvertFrom-TvTokenAnswer, ConvertFrom-TvTitleAnswer, Limit-TvText,
+    New-TvPairRequest, New-TvTokenRequest, New-TvTitleRequest, New-TvThumbRequest, ConvertFrom-TvPairAnswer, ConvertFrom-TvTokenAnswer, ConvertFrom-TvTitleAnswer, ConvertFrom-TvVideoAnswer, Limit-TvText,
     New-TvPlayer, Get-TvPlayName, Merge-TvEvent, Get-TvPositionMs, Get-TvUpNext,
     Invoke-TvHttp, Open-TvPoll, Step-TvPoll, Close-TvPoll

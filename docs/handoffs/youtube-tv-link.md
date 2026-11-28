@@ -69,17 +69,22 @@ Three routes were tried:
 ### A. The TV's own app
 
 - `nowPlaying` carries `mdxExpandedReceiverVideoIdList`, a comma-separated list
-  of video ids (50 to 150 seen) containing the current one. There was no
-  `currentIndex`; the place is found by looking the current video id up.
+  of video ids containing the current one. There was no `currentIndex`; the place
+  is found by looking the current video id up.
 - The entry after the current one was the video that played next in both
   automatic changes in the logs, and it matched the TV's own up next the one time
-  the user compared them.
-- The list is extended in the first seconds after a video starts, and the entry
-  after the current one can differ between the first, shorter list and a later
-  one. Take the latest list.
-- `autoplayUpNext` arrived with no data every time.
+  the user compared them. The queue then was, the user thinks, not one of his own
+  mixes or playlists.
+- **A Mix gives a list too**, about 100 ids once settled. In the first seconds it
+  grows (25 or 50, then 51 or 100), and the entry after the current one changed
+  between those versions. Take the latest list and expect it to move.
+- Which queue a list belonged to cannot be told from the events: the queue id
+  stayed the same throughout the Mix test.
+- One earlier reading, about a minute after the Mix was started by command, had a
+  list of **1** (only the current video). Cause unknown.
+- `autoplayUpNext` arrived with no data, except around that same reading, where
+  it named one video.
 - Ids only: titles need the lookup.
-- The queue seen was, the user thinks, not one of his own mixes or playlists.
 
 ### B and C. A Chrome cast
 
@@ -88,15 +93,55 @@ Three routes were tried:
 - A `getPlaylist` request sent on connect (tried from a scratch copy only; it is
   not in the committed scripts) answered HTTP 200 and brought nothing.
 - `autoplayUpNext` was empty here too.
-- The user saw no up-next list on the TV during the cast. The Chrome page shows
-  one, but it is not what the TV plays from, so reading that page would show a
-  wrong queue for a cast. What the TV picked were songs he knows, following on
-  sensibly.
+- The user saw no up-next list on the TV during the first cast. The Chrome page
+  showed one, but it was not what the TV played from. What the TV picked were
+  songs he knows, following on sensibly.
+- A later cast of a Mix, from a stale tab the user had reconnected to the TV
+  (observed with the `upnext-trial` lane, which reads the Chrome page):
+  - For a while the TV followed the page's Mix order: its second and third
+    entries, and once the listed next on its own after a song ended.
+  - The tab and the TV drifted apart: Next moved the tab but not the TV until the
+    user pressed play again, and the tab did not advance when the TV did.
+  - Then, untouched, the TV played the Mix's first song instead of the listed
+    next.
+- So the Chrome page's list cannot be relied on for a cast either.
 
 ## Observed: commands
 
-Sent over the **cast-session pairing** only, each when the user approved. Effects
-were checked with local Cast status, not by the HTTP answer.
+### The TV's own app (TV-code pairing)
+
+Sent after pairing the TV by code again (why that was needed is not recorded).
+Effects are what the user saw on the TV; the watcher did not report them.
+
+| Command | Result |
+|---|---|
+| `setPlaylist` with a **Mix** id and a video id | Obeyed: the Mix's first song played |
+| `pause` | Obeyed |
+| `play` | **Unclear:** the user saw the TV on the Mix's first song instead of resuming the paused one (see below) |
+| `next` | Obeyed: the TV went to the video the id list named first after the current one |
+
+- About the odd `play`: the log shows the screen already reporting that later
+  song when the `play` script connected, about 0.1 s **before** it sent `play`.
+  So the move had happened by then.
+- **Hypothesis (the user's, not tested):** the paused song had been started on
+  its own rather than from a Mix, so on pause the TV stopped it and autoplayed
+  another queue. The timing partly fits: the later song's position (92.9 s at
+  19:23:06) puts its start near 19:21:33, if it played without interruption,
+  about 6 s after `pause` was sent and well before `play`. The queue id did not
+  change. If this is right, the list read just before the pause belonged to a
+  single song, not to a Mix.
+- An earlier round of `pause`, `play` and `next` in the same sitting was cut off
+  by a disconnect. No effect was observed and what reached the TV is not recorded.
+- Only a Mix was started this way, not an ordinary playlist.
+- **The watcher stopped receiving events after a command from the separate sender
+  script.** This happened in the cast runs too. Guess: the sender's own
+  connection displaces the watcher's (both scripts also present the same remote
+  id). Not tested.
+
+### A Chrome cast (cast-session pairing)
+
+Sent when the user approved. Effects were checked with local Cast status, not by
+the HTTP answer.
 
 | Command | Result |
 |---|---|
@@ -115,7 +160,6 @@ were checked with local Cast status, not by the HTTP answer.
 - Starting the playlist's last video reported **index 16** (counted from 0),
   while a read of the playlist page found 16 videos, so 15 was expected. That
   read drops duplicate videos, which could explain it (a guess). **Unexplained.**
-- **No command was sent to the TV's own app** through the TV-code pairing.
 
 ## Not verified
 

@@ -54,3 +54,6 @@ Write down what happened, not titles or device names.
     it returns to *Idle - quiet* (a paused cast reads as a paused tab).
 14. With the card showing the TV (not a cast), the spectrum drawer also says
     *Audio is on the TV*; play something on this PC and the bars return.
+15. With TV rows in the queue drawer, the Playlists tab is still there; opening it
+    says *Playlists are not supported for YouTube yet* inside the tab, and nothing
+    starts on the TV or in Spotify.

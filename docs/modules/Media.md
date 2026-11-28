@@ -1613,7 +1613,11 @@ the trial evidence in [the TV link write-up](../handoffs/youtube-tv-link.md).
   title says *Title unavailable*). The note says *On the TV*. A list of only the
   current video is *Up next not known yet*, never an empty queue; the last listed
   video says *Nothing listed after this video*. No Mix or playlist label: the list
-  id does not tell them apart (live gate, 2026-11-27). No Playlists tab for YouTube.
+  id does not tell them apart (live gate, 2026-11-27). Since stage 3 (M5) the Playlists
+  tab stays in place for YouTube and the TV; opened, it says *Playlists are not
+  supported for YouTube yet* inside the tab and asks for nothing (no playlists or
+  playlist-start request; a change of source returns to the queue view). The compact
+  layout's label cycles Queue, Playlists, Spectrum as for Spotify.
 - **Clicks.** A row click or Refresh writes one request file; the worker sends
   `setPlaylist` (video, its index, the list id) or `getNowPlaying` once, on the
   session it listens on. Pause, play and next come from the player card's

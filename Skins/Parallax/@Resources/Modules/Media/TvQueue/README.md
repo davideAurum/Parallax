@@ -138,7 +138,10 @@ and the list id when known, otherwise the id list itself. In the live gate (2026
   and the last listed video, are one line each. Any other TV state leaves the drawer
   as it was.
 - No Mix or playlist label: the list id does not tell them apart.
-- No Playlists tab for YouTube (until the playlists stage).
+- The Playlists tab stays (stage 3, M5); opened while the rows are YouTube's or the
+  TV's it says *Playlists are not supported for YouTube yet* inside the tab, and no
+  playlists or playlist-start request is sent. A change of source returns to the
+  queue view.
 - A row click writes `tv.request` (`jump`, the row's place and the snapshot's
   observed time); the row says *Starting* until new rows or a notice arrive. The
   Refresh icon writes `refresh`. The worker sends the command; the reader never

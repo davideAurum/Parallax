@@ -1,58 +1,42 @@
-# TV queue: two launch surfaces waiting for review (2026-11-27)
+# TV queue: the Connections row still waits on one check (2026-11-27)
 
-Goal `youtube-playback`, stage 2, lane `tv-queue`, milestone M4. Both pieces are
-built and tested, but each adds a way for a skin to start Windows PowerShell, and
-the suite's own tests deliberately list every such launch. The lane may not change
-existing tests, so both are left for review. Nothing in the shipped skin uses
-them yet; until then the TV worker is paired and started from Windows PowerShell.
+Goal `youtube-playback`, stage 2, lane `tv-queue`, milestone M4. Each piece adds a
+way for a skin to start Windows PowerShell, and the suite's checks deliberately
+list those. The user approved the changes to two tests. One piece is wired; the
+other is blocked by a third check that was not part of that approval.
 
-## 1. The Connections TV row
+## Wired: resume on Media load
 
-- **Ready:** `Modules/Connections/TvConnections.lua` (bundled, tested by
-  `Media/TvQueue/tests/TvConnectionsSuite.luatest` through `Test-TvLua.ps1`) and the
-  panel change in [tv-queue-connections-row.patch](tv-queue-connections-row.patch)
-  (`git apply` it from the repository root). The patch adds a *YouTube on the TV*
-  section (TV app row, detail line, Pair, Start/Stop, Forget), the script measure
-  `MeasureTvConnections`, one dormant RunCommand host `MeasureTvControl`, and grows
-  `PanelHeight` from 318 to 416 (the status line moves to 390).
-- **New launches:** a click on **Pair** opens
-  `powershell.exe ... -NoExit -File "#@#Modules\Media\TvQueue\TvProvider.ps1" -Command "Pair"`
-  (a visible console that asks for the TV code); `MeasureTvControl` runs
-  `TvProvider.ps1 -Command "Start"|"Stop"|"Forget" -Quiet` hidden, once per click,
-  with one of three fixed command lines set by the controller.
-- **Tests to change:** `Modules/Connections/tests/Test-Connections.ps1` lists the
-  allowed launch lines (add the three above: the host's `Program`, its default
-  `Parameter`, and the Pair action) and says only the Disconnect host is a plugin
-  (allow two). Its text-fit list could add the TV row's strings. After applying,
-  run `Test-Connections.ps1`, `Test-TvLua.ps1`, `Test-Parallax.ps1`.
+`Media.ini` (not Setup or Queue) declares the inert host `MeasureMediaTvResume`,
+above `[Variables]` so `MeasureMediaHeader` stays the last measure.
+`MediaLifecycle.lua` resumes the worker through it only when the intent file reads
+`PARALLAX_TV_INTENT_V1|1` and there is no stop barrier.
+`Modules/Media/test_skin_contract.py` allows that third host for Media.ini only.
 
-## 2. Resume on Media load
+## Blocked: the Connections TV row
 
-- **Ready:** `MediaLifecycle.lua` already resumes the TV worker from Media.ini when
-  the view declares a host named `MeasureMediaTvResume`, its intent file reads
-  `PARALLAX_TV_INTENT_V1|1` and there is no stop barrier (tested by
-  `TvLifecycleSuite.luatest`). No view declares the host, so today it does nothing.
-- **To wire:** declare in Media.ini only (not Setup or Queue, which never show the
-  TV) a host shaped exactly like the two in `Lifecycle.inc`:
+- **Ready:** [tv-queue-connections-row.patch](tv-queue-connections-row.patch)
+  (`git apply` it from the repository root) holds the panel change *and* the
+  approved `Test-Connections.ps1` change (the three TV launch lines, a second
+  `Plugin=RunCommand`, the TV row's strings in the text-fit list and a stand-in
+  pairing file so Start and Forget are shown). The controller,
+  `Modules/Connections/TvConnections.lua`, is already bundled.
+- **Blocker:** `tools/Test-Parallax.ps1` fails on the patched panel: *One-shot
+  PowerShell actions must run through a State=Hide RunCommand measure; only the
+  deliberately visible Connect flow may launch directly.* **Pair** is a visible
+  console like Sign in (`-NoExit ... -Command "Pair"`), but the rule excepts only
+  `-Command Connect`. Staging runs this check, so `Test-Connections.ps1` and
+  packaging fail with it too.
+- **Needs a decision:** whether that rule may also except the Pair console, for
+  example only that exact action in `Connections\Connections.ini`. It is a check
+  change nobody has approved yet.
+- **Measured in a throwaway copy** with that rule also accepting `Pair`:
+  `Test-Connections.ps1` passes at all three layouts (the *Pair console open*
+  line was shortened first, as it clipped at the two narrow ones).
+- **After applying:** run `Test-Connections.ps1`, `Test-TvLua.ps1` and
+  `Test-Parallax.ps1`, then update the docs that say the row is not wired. The
+  panel's `MeterStatus` line still says only Sign in and Disconnect change
+  anything (`Connections.lua`); with the row it needs rewording.
 
-  ```ini
-  [MeasureMediaTvResume]
-  Measure=Plugin
-  Plugin=RunCommand
-  State=Hide
-  OutputType=UTF8
-  Timeout=15000
-  UpdateDivider=-1
-  DynamicVariables=1
-  ```
-
-- **Tests to change:** `Modules/Media/test_skin_contract.py` allows only
-  `RESUME_HOSTS = ('MeasureMediaSourceResume', 'MeasureMediaQueueResume')` as
-  RunCommand hosts in Media.ini (the RunCommand allowlist in
-  `test_settings_persistence_and_no_provider_launch_in_actions` and
-  `assert_inert_resume_hosts`). It needs the third host allowed for Media.ini.
-  Then run `test_skin_contract.py`, `Test-MediaLifecycle.ps1` and `Test-TvLua.ps1`.
-
-Without either, the TV queue still works once the worker runs: the drawer reads its
-snapshot regardless. After a Rainmeter restart the worker stays off until started
-again (it exits with the Rainmeter that started it).
+Until then pair, start, stop and forget the TV worker from Windows PowerShell. The
+drawer reads its snapshot regardless.

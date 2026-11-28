@@ -1,6 +1,6 @@
 # Optional TV queue (YouTube on the TV)
 
-Goal `youtube-playback`, stage 2. Media's drawer reads the snapshot (`QueueReader.lua`). The Connections row and the resume on Media load are prepared but wait for their launch allowlist tests to be reviewed (`docs/handoffs/tv-queue-launch-surfaces.md`), so for now pair and start the worker from Windows PowerShell (below). Nothing touches the network until a TV is paired or the worker is started.
+Goal `youtube-playback`, stage 2. Media's drawer reads the snapshot (`QueueReader.lua`). Loading Media's player resumes a worker you started earlier and did not stop. The Connections row is prepared but not wired: one static check still rejects its Pair button (`docs/handoffs/tv-queue-launch-surfaces.md`), so for now pair and control the worker from Windows PowerShell (below). Nothing touches the network until a TV is paired or the worker is started.
 
 Media's queue drawer is to show the up next of YouTube playing in the **TV's own
 app**, Mixes included. The TV is reached through YouTube's unofficial Lounge
@@ -94,7 +94,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\TvProvider.ps1 -Comman
 - `Pair [-Code n] [-NoStart] [-Diagnostics]`: sends the code from the TV's
   **Link with TV code** to YouTube, seals the answer, and starts the worker.
 - `Start [-Diagnostics]`, `Stop`: the user's switch. Stop leaves a barrier that
-  `Resume` (skin load, later) never lifts.
+  `Resume` (Media's player loading) never lifts.
 - `Resume`: starts the worker only when the user started it before, it was not
   stopped, and a TV is paired. Otherwise it reads nothing and creates nothing.
 - `Forget`: stops the worker and removes the pairing and diagnostics.

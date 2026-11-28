@@ -163,7 +163,7 @@ end
 
 function PairOpened()
     confirmUntil = nil
-    note = 'Pair console opened. Type the code shown under Link with TV code.'
+    note = 'Pair console open. Type the code under Link with TV code.'
     busyUntil = os.time() + BUSY_SECONDS
     Render()
     return true

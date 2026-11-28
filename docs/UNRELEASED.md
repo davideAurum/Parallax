@@ -19,7 +19,7 @@ Nothing yet.
 
 ## On a goal branch, not on main
 
-- **YouTube on the TV** (goal `youtube-playback`, stage 2, branch `feat/tv-queue`): Media's queue drawer lists the up next of YouTube in the TV's own app while nothing plays on this PC, and a row click makes the TV jump there. Experimental, on YouTube's unofficial remote API ([Media](modules/Media.md#youtube-on-the-tv-tv-queue-2026-11-27)). Pairing and Start/Stop are from Windows PowerShell for now: the Connections row and the resume on load wait for their launch allowlist tests to be reviewed ([handoff](handoffs/tv-queue-launch-surfaces.md)). Checked: a live gate on one TV (pause, play, next, a row jump) and offline suites; the drawer itself only with synthetic snapshots.
+- **YouTube on the TV** (goal `youtube-playback`, stage 2, branch `feat/tv-queue`): Media's queue drawer lists the up next of YouTube in the TV's own app while nothing plays on this PC, and a row click makes the TV jump there. Experimental, on YouTube's unofficial remote API ([Media](modules/Media.md#youtube-on-the-tv-tv-queue-2026-11-27)). Loading Media's player resumes a worker started earlier and not stopped. Pairing and Start/Stop are from Windows PowerShell for now: the Connections row waits on one static check ([handoff](handoffs/tv-queue-launch-surfaces.md)). Checked: a live gate on one TV (pause, play, next, a row jump) and offline suites; the drawer itself only with synthetic snapshots.
 
 ## Open: before 0.2.0-beta.1
 

@@ -69,6 +69,10 @@ def shipped_sources(*suffixes):
 # Parameter or StartInFolder, so loading a view still launches nothing: only a
 # validated MediaLifecycle.ResumeProviders() supplies a command and runs them.
 RESUME_HOSTS = ('MeasureMediaSourceResume', 'MeasureMediaQueueResume')
+# The TV queue worker's resume host: declared by Media.ini itself, in no other
+# view, ahead of the includes.
+TV_RESUME_HOST = 'MeasureMediaTvResume'
+MEDIA_RESUME_HOSTS = (TV_RESUME_HOST,) + RESUME_HOSTS
 RESUME_HOST_OPTIONS = {'Measure': 'Plugin', 'Plugin': 'RunCommand', 'State': 'Hide',
                        'OutputType': 'UTF8', 'Timeout': '15000', 'UpdateDivider': '-1',
                        'DynamicVariables': '1'}
@@ -1445,9 +1449,9 @@ class SkinContractTests(unittest.TestCase):
                                 self.assertTrue(meter_bounds(panel,val).inside(window))
                                 self.assertTrue(meter_bounds(rule,val).inside(window))
 
-    def assert_inert_resume_hosts(self, sections):
+    def assert_inert_resume_hosts(self, sections, hosts=RESUME_HOSTS):
         """The hosts may hide a launch, but must not be able to start one."""
-        for name in RESUME_HOSTS:
+        for name in hosts:
             host = sections[name]
             self.assertEqual({key: host.get(key) for key in RESUME_HOST_OPTIONS}, RESUME_HOST_OPTIONS)
             for option in RESUME_HOST_FORBIDDEN:
@@ -1477,11 +1481,15 @@ class SkinContractTests(unittest.TestCase):
             self.assertEqual(expand(sections['Rainmeter']['OnRefreshAction']),
                              '[!CommandMeasure MeasureMediaLifecycle "ResumeProviders()"]')
             self.assertEqual(sections['MeasureMediaLifecycle']['UpdateDivider'], '-1')
-            self.assert_inert_resume_hosts(sections)
+            if config == 'Media.ini':
+                self.assert_inert_resume_hosts(sections, MEDIA_RESUME_HOSTS)
+            else:
+                self.assert_inert_resume_hosts(sections)
+                self.assertNotIn(TV_RESUME_HOST, sections)
         sections, _, _, _ = read_config('Settings/Settings.ini')
         self.assertNotIn('MeasureMediaLifecycle', sections)
         self.assertNotIn('ResumeProviders', str(sections))
-        for host in RESUME_HOSTS:
+        for host in MEDIA_RESUME_HOSTS:
             self.assertNotIn(host, sections)
 
     def test_plugin_types_commands_and_script_order(self):
@@ -1577,10 +1585,12 @@ class SkinContractTests(unittest.TestCase):
                 self.assertEqual(sections['MeterMediaOptions']['Hidden'], '1')
                 self.assertEqual(sections['MeterMediaOptions']['LeftMouseUpAction'],
                                  '[!ActivateConfig "Parallax\\Media\\Settings" "Settings.ini"]')
-            # Every lifecycle view owns the two inert hidden hosts. They are the
-            # only RunCommand named here without a command: the launch itself
-            # still comes from a validated resume, never from the skin file.
-            lifecycle_allowed = {(host, 'Plugin'): 'RunCommand' for host in RESUME_HOSTS}
+            # Every lifecycle view owns the two inert hidden hosts, and Media.ini
+            # the TV's too. They are the only RunCommand named here without a
+            # command: the launch itself still comes from a validated resume,
+            # never from the skin file.
+            hosts = MEDIA_RESUME_HOSTS if name == 'Media.ini' else RESUME_HOSTS
+            lifecycle_allowed = {(host, 'Plugin'): 'RunCommand' for host in hosts}
             allowed = dict(settings_allowed) if name == 'Settings/Settings.ini' else dict(lifecycle_allowed)
             if name == 'Queue/Queue.ini':
                 allowed.update(queue_allowed)
@@ -3179,7 +3189,7 @@ class SkinContractTests(unittest.TestCase):
                 self.assertEqual([name for name,section in sections.items() if section.get('Plugin')=='Win7AudioPlugin'],
                                  ['MeasureVisualizerVolume'])
                 # Plus the queue's click host (QueueControlHost.inc).
-                self.assertEqual([name for name,section in sections.items() if section.get('Plugin')=='RunCommand'],list(RESUME_HOSTS)+['MeasureQueueProviderControl'])
+                self.assertEqual([name for name,section in sections.items() if section.get('Plugin')=='RunCommand'],list(MEDIA_RESUME_HOSTS)+['MeasureQueueProviderControl'])
                 for name in capture+['MeasureVisualizerState','MeasureVisualizerColorApply']:
                     for key,value in sections[name].items():
                         if 'Action' in key:

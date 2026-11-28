@@ -53,10 +53,11 @@ Sign in and Disconnect were in Media settings until 2026-11-25; Start, Stop and 
 Goal `youtube-playback`, stage 2. The TV row is ready but not in the panel yet:
 it adds two launch actions (**Pair** opens `TvProvider.ps1 -Command Pair` in a
 visible console; **Start**, **Stop** and a confirmed **Forget** run it hidden through
-one dormant RunCommand host), and `Test-Connections.ps1` deliberately allows only
-the Spotify launches. Wiring it needs that allowlist reviewed and extended; the
-exact panel change is [a patch](handoffs/tv-queue-connections-row.patch) and the
-review notes are in [the handoff](handoffs/tv-queue-launch-surfaces.md).
+one dormant RunCommand host). The `Test-Connections.ps1` change for them is
+approved, but `tools/Test-Parallax.ps1` allows only the Connect console to launch
+directly and so rejects **Pair**; that rule change is not approved yet. The panel
+and test changes are [a patch](handoffs/tv-queue-connections-row.patch) and the
+details are in [the handoff](handoffs/tv-queue-launch-surfaces.md).
 
 Its controller, `Modules/Connections/TvConnections.lua` (bundled, inert until the
 panel includes it), reads whether `YouTube\pairing.dpapi` exists (never its content)

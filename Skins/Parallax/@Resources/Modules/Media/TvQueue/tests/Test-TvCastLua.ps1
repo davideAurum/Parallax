@@ -38,16 +38,27 @@ foreach ($pair in $pairs) {
     Copy-Item -LiteralPath $pair[2] -Destination (Join-Path $runRoot $pair[3])
     $runs.Add("{ [=[$runRoot\$($pair[3])]=], [=[$production]=] }")
 }
+# The Casts suite also loads the TV row's controller beside it (one shared host).
+$tvConnections = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\Connections\TvConnections.lua'))
+Copy-Item -LiteralPath $tvConnections -Destination (Join-Path $runRoot 'TvConnections.lua')
 $resultPath = Join-Path $runRoot 'results.txt'
 Write-TestFile (Join-Path $runRoot 'Rainmeter.ini') "[Rainmeter]`nSkinPath=$runRoot\Skins\`nDisableVersionCheck=1`nDisableAutoUpdate=1`nLogging=1`nLanguage=1033`nTrayIcon=0`n`n[TvCastLuaTest]`nActive=1`nWindowX=-32000`nWindowY=-32000`nKeepOnScreen=0`nSavePosition=0`nDraggable=0`nClickThrough=1`nAlphaValue=0`n"
 Write-TestFile (Join-Path $runRoot 'Rainmeter.data') "[Rainmeter]`n"
-Write-TestFile (Join-Path $configRoot 'Test.ini') "[Rainmeter]`nUpdate=-1`nDynamicWindowSize=0`nOnRefreshAction=[!CommandMeasure TestHarness `"AuditAndQuit()`"]`n`n[TestHarness]`nMeasure=Script`nScriptFile=$runRoot\Harness.lua`n`n[MeterBounds]`nMeter=Image`nX=0`nY=0`nW=1`nH=1`nSolidColor=0,0,0,0`n"
+Write-TestFile (Join-Path $configRoot 'Test.ini') "[Rainmeter]`nUpdate=-1`nDynamicWindowSize=0`nOnRefreshAction=[!CommandMeasure TestHarness `"AuditAndQuit()`"]`n`n[TestHarness]`nMeasure=Script`nScriptFile=$runRoot\Harness.lua`n`n[MeterBounds]`nMeter=Image`nX=0`nY=0`nW=1`nH=1`nSolidColor=0,0,0,0`n`n[MeterProbe]`nMeter=String`nX=0`nY=0`nText=before`n"
 Write-TestFile (Join-Path $runRoot 'Harness.lua') @"
 function Initialize() end
 function Update() return 0 end
 function AuditAndQuit()
     local ok, report = pcall(function()
         local total, lines = 0, {}
+        -- Native: the Casts row relies on a !SetOption and a !SetVariable being
+        -- readable at once, before any update, as the two rows share one host.
+        SKIN:Bang('!SetOption', 'MeterProbe', 'Text', 'Starting the TV worker...')
+        assert(SKIN:GetMeter('MeterProbe'):GetOption('Text', '') == 'Starting the TV worker...', 'SetOption is not readable at once')
+        SKIN:Bang('!SetVariable', 'CastCommandBusyUntil', '123')
+        assert(SKIN:GetVariable('CastCommandBusyUntil', '0') == '123', 'SetVariable is not readable at once')
+        lines[#lines + 1] = 'native: SetOption and SetVariable are readable at once: 2 assertions'
+        total = total + 2
         for _, pair in ipairs({ $($runs -join ', ') }) do
             local suite = dofile(pair[1])
             local count, cases = suite.run(pair[2])

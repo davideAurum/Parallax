@@ -26,7 +26,24 @@ local STATES = {
     off = { 'Off', 'muted', 'Turn on to follow a cast from Chrome.' },
 }
 
+-- The TV row's notes while its own command runs (TvConnections.lua run()). It
+-- sets one on its detail meter the moment it runs and clears it on finish (or
+-- after 20 s), so reading
+-- that meter tells at once whether the shared host is busy. (The TV row cannot
+-- publish a variable itself: its checks pin the bangs it may send.)
+local TV_RUNNING = { ['Stopping the TV worker...'] = true, ['Starting the TV worker...'] = true,
+    ['Removing the TV pairing...'] = true, ['The last TV command is still running.'] = true }
+
 local root, applied, shown, confirmUntil, busyUntil, note
+
+local function tvBusy(now)
+    local meter = SKIN:GetMeter('MeterTvDetail')
+    if meter and TV_RUNNING[meter:GetOption('Text', '')] then return true end
+    -- Also its measure value (when its command stops counting as running), as
+    -- of its last update.
+    local row = SKIN:GetMeasure('MeasureTvConnections')
+    return now < (row and tonumber(row:GetValue()) or 0)
+end
 
 local function safeRoot(value)
     if type(value) ~= 'string' or #value > 2048 or not value:match('^%a:[/\\]') then return nil end
@@ -102,11 +119,8 @@ end
 local function run(command, message)
     if not COMMANDS[command] or not SKIN:GetMeasure(HOST) then return false end
     local now = os.time()
-    -- One host for both rows: the TV row's measure value is when its command
-    -- stops counting as running (TvConnections.lua Update).
-    local tvRow = SKIN:GetMeasure('MeasureTvConnections')
-    local tvBusy = tvRow and tonumber(tvRow:GetValue()) or 0
-    if (busyUntil and now < busyUntil) or now < tvBusy then
+    -- One host for both rows: never while the TV row's command runs.
+    if (busyUntil and now < busyUntil) or tvBusy(now) then
         note = 'The last command is still running.'
         Render()
         return false

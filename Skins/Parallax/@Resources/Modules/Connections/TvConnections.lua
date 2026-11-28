@@ -124,8 +124,14 @@ local function run(command, message)
     -- The Casts row runs its commands through the same host (CastConnections.lua);
     -- it publishes its busy time in a skin variable, read here.
     local castBusy = tonumber(SKIN:GetVariable('CastCommandBusyUntil', '0')) or 0
-    if (busyUntil and now < busyUntil) or now < castBusy then
+    if busyUntil and now < busyUntil then
         note = 'The last TV command is still running.'
+        Render()
+        return false
+    end
+    if now < castBusy then
+        -- Its own note, cleared when the Casts command finishes or times out.
+        busyUntil, note = castBusy, 'A Casts command is still running.'
         Render()
         return false
     end

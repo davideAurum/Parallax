@@ -305,6 +305,18 @@ already has; fetching YouTube's pages ourselves is automated access its terms do
 not allow. Storyboards could show the part now playing. Rainmeter is not known to
 animate WebP; sprite sheets it can crop. Not tried.
 
+### Storyboard trial extension
+
+`tools/trials/video-cover/storyboard-extension/` (unpacked, `activeTab` and
+`scripting` only; nothing installed yet): its popup reads the storyboard
+description from the tab it is opened on and draws two cover-sized squares, one
+following the playback position and one looping six pictures from there. It does
+not talk to Rainmeter; it is only to judge whether the pictures are good enough.
+`storyboard-test.js` checks the decoding on synthetic data. **Not run against a
+real page yet.** Live streams are not handled. If it is wanted, a channel from
+the browser to Media is the next problem, and any extension would also have to be
+distributed.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

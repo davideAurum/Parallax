@@ -22,18 +22,11 @@ function Suite.run(sourcePath)
     local function status(state, valid) return 'PARALLAX_TV_CASTSTATE_V1|' .. state .. '|' .. valid .. '\n' end
     local function fixture(files, options)
         options = options or {}
-        local f = { files = files or {}, text = {}, color = {}, shown = {}, runs = 0, params = {}, time = 100000, tvBusy = 0, castBusy = '0' }
+        local f = { files = files or {}, text = {}, color = {}, shown = {}, runs = 0, params = {}, time = 100000, vars = {} }
         local skin = {}
-        function skin:GetMeasure(name)
-            -- The command host, and the TV row's measure (its busy time).
-            if name == 'MeasureTvConnections' then return { GetValue = function() return f.tvBusy end } end
-            equal(name, 'MeasureTvControl', 'only the command host and the TV row are looked up'); return {}
-        end
-        -- The TV row's detail meter: its note while its own command runs.
-        function skin:GetMeter(name)
-            equal(name, 'MeterTvDetail', 'only the TV detail meter is read')
-            return { GetOption = function(_, key, default) equal(key, 'Text'); return f.tvNote or default end }
-        end
+        function skin:GetMeasure(name) equal(name, 'MeasureTvControl', 'only the command host is looked up'); return {} end
+        -- The TV row's busy time (TvCommandBusyUntil) is the only variable read.
+        function skin:GetVariable(name, default) equal(name, 'TvCommandBusyUntil', 'only the TV busy time is read'); return f.vars[name] or default end
         function skin:Bang(bang, ...)
             local a = { ... }
             if bang == '!SetOption' then
@@ -53,7 +46,7 @@ function Suite.run(sourcePath)
             elseif bang == '!UpdateMeasure' then equal(a[1], 'MeasureTvControl')
             elseif bang == '!CommandMeasure' then check(a[1] == 'MeasureTvControl' and a[2] == 'Run', 'only the host runs'); f.runs = f.runs + 1
             elseif bang == '!UpdateMeterGroup' then equal(a[1], 'CastConnectionsData')
-            elseif bang == '!SetVariable' then equal(a[1], 'CastCommandBusyUntil', 'only the shared busy time'); f.castBusy = a[2]
+            elseif bang == '!SetVariable' then equal(a[1], 'CastCommandBusyUntil', 'only the Casts busy time is published'); f.vars[a[1]] = a[2]
             elseif bang == '!Redraw' then
             else error('unexpected bang ' .. tostring(bang)) end
         end
@@ -136,36 +129,33 @@ function Suite.run(sourcePath)
     end)
     scenario('one host, shared with the TV row', function()
         local f = fixture({})
-        f.tvBusy = 100010
-        equal(f.env.Switch(), false, 'a TV command still running: the click is refused, not dropped silently')
-        equal(f.runs, 0); equal(f.text.MeterCastDetail, 'The last command is still running.')
-        f.tvBusy = 0
-        f.tvNote = 'Removing the TV pairing...'
-        equal(f.env.Switch(), false, 'the TV row showing its running note: refused at once')
-        f.tvNote = 'A Casts command is still running.'
-        check(f.env.Switch(), 'the TV row done: it runs')
-        equal(f.castBusy, '100020', 'and publishes its busy time for the TV row')
+        f.vars.TvCommandBusyUntil = '100010'
+        equal(f.env.Switch(), false, 'a TV command running: the click is refused, not dropped silently')
+        equal(f.runs, 0); equal(f.text.MeterCastDetail, 'A TV command is still running.')
+        f.time = 100010; f.env.Update()
+        equal(f.text.MeterCastDetail, 'Turn on to follow a cast from Chrome.', "the note ends with the TV command's busy time")
+        check(f.env.Switch(), 'then it runs')
+        equal(f.vars.CastCommandBusyUntil, '100030', 'and publishes its busy time for the TV row')
         f.env.CommandFinished()
-        equal(f.castBusy, '0', 'its own finish clears it')
-        f.castBusy = 'untouched'
+        equal(f.vars.CastCommandBusyUntil, '0', 'its own finish clears it')
+        f.vars.CastCommandBusyUntil = 'untouched'
         f.env.CommandFinished()
-        equal(f.castBusy, 'untouched', "a finish when this row ran nothing (the TV row's) changes nothing here")
+        equal(f.vars.CastCommandBusyUntil, 'untouched', 'a finish when this row ran nothing changes nothing here')
     end)
-    scenario('both rows on one host, with the real TV row', function()
-        -- TvConnections.lua and CastConnections.lua in one mocked skin: options,
-        -- variables and the host's runs are shared, as in Connections.ini. The TV
-        -- row's measure value is left stale (it changes only on its 2 s update).
+
+    -- TvConnections.lua and CastConnections.lua in one mocked skin, as in
+    -- Connections.ini: options, variables and the host's runs are shared, the
+    -- TV row's measure value comes from its own Update (every 2 s there), and
+    -- the host's FinishAction calls both rows' CommandFinished.
+    local function rows()
         local tvPath = sourcePath:gsub('CastConnections%.lua$', 'TvConnections.lua')
-        local st = { options = {}, vars = {}, runs = {}, time = 100000, tvValue = 0,
+        local st = { options = {}, vars = {}, runs = {}, time = 100000, tvValue = nil,
             files = { [ROOT .. 'pairing.dpapi'] = 'sealed', [ROOT .. 'tv.snapshot'] = 'PARALLAX_TV_V1\nstate=stopped\nobserved=0\nvalid_until=0\nretry_at=0\nplay=\nposition_ms=0\nposition_at_ms=0\nduration_ms=0\nupnext=\nlist=\ntotal=0\ncount=0\nnotice=\ncurrent_title=\n' } }
         local skin = {}
         function skin:GetVariable(name, default) return st.vars[name] or default end
         function skin:GetMeasure(name)
             if name == 'MeasureTvConnections' then return { GetValue = function() return st.tvValue end } end
             equal(name, 'MeasureTvControl', 'known measures only'); return {}
-        end
-        function skin:GetMeter(name)
-            return { GetOption = function(_, key, default) local o = st.options[name]; return o and o[key] or default end }
         end
         function skin:Bang(bang, ...)
             local a = { ... }
@@ -185,29 +175,67 @@ function Suite.run(sourcePath)
             local env = setmetatable({ SKIN = skin, io = { open = open }, os = { time = function() return st.time end,
                 getenv = function() return 'C:\\Users\\Synthetic\\AppData\\Local' end } }, { __index = _G })
             local chunk = assert(loadfile(path)); setfenv(chunk, env); chunk()
-            env.Initialize(); env.Update()
+            env.Initialize()
             return env
         end
-        local tv, cast = load(tvPath), load(sourcePath)
-        local function finish() tv.CommandFinished(); cast.CommandFinished() end   -- the host's FinishAction
-        local ran = tv.Switch()
-        check(ran, 'the TV row runs Start: detail=' .. tostring(st.options.MeterTvDetail and st.options.MeterTvDetail.Text) .. ' state=' .. tostring(st.options.MeterTvState and st.options.MeterTvState.Text))
-        equal(#st.runs, 1)
-        equal(cast.Switch(), false, 'a Casts click right after it is refused, though the TV row has not updated')
-        equal(#st.runs, 1, 'the busy host was not asked to run again')
-        equal(st.options.MeterCastDetail.Text, 'The last command is still running.', 'and the row says so')
-        finish()
-        check(cast.Switch(), 'after the finish the Casts click runs')
-        equal(st.runs[2], 'CastOn')
-        equal(tv.Switch(), false, 'a TV click right after a Casts run is refused')
-        equal(#st.runs, 2); equal(st.options.MeterTvDetail.Text, 'A Casts command is still running.')
-        finish()
-        equal(st.vars.CastCommandBusyUntil, '0', 'the Casts finish clears its busy time')
-        check(tv.Switch(), 'after the finish the TV click runs'); equal(#st.runs, 3)
-        st.time = st.time + 21; tv.Update(); cast.Update()
-        check(cast.Switch(), 'a command that never reports back stops counting after 20 s'); equal(#st.runs, 4)
-        st.time = st.time + 21; tv.Update(); cast.Update()
-        check(tv.Switch(), 'both ways'); equal(#st.runs, 5)
+        st.tv, st.cast = load(tvPath), load(sourcePath)
+        st.update = function() st.tvValue = st.tv.Update(); st.cast.Update() end
+        st.finish = function() st.tv.CommandFinished(); st.cast.CommandFinished() end
+        st.text = function(meter) return st.options[meter] and st.options[meter].Text end
+        st.update()
+        return st
+    end
+
+    scenario('TV run, update, finish, then a Casts click', function()
+        local st = rows()
+        check(st.tv.Switch(), 'the TV row runs Start'); equal(#st.runs, 1)
+        equal(st.text('MeterTvDetail'), 'Starting the TV worker...')
+        equal(st.cast.Switch(), false, 'a Casts click right away is refused'); equal(#st.runs, 1, 'the busy host is not asked again')
+        equal(st.text('MeterCastDetail'), 'A TV command is still running.')
+        st.time = st.time + 2; st.update()
+        equal(st.cast.Switch(), false, 'still refused after an update'); equal(#st.runs, 1)
+        st.finish()
+        equal(st.text('MeterTvDetail'), 'The TV worker is off. Start reads the TV.', "the TV row's note ends with its finish")
+        equal(st.text('MeterCastDetail'), 'Turn on to follow a cast from Chrome.', "so does the Casts row's refusal note")
+        st.time = st.time + 2; st.update()
+        check(st.cast.Switch(), 'the Casts click runs'); equal(st.runs[2], 'CastOn')
+        equal(st.text('MeterCastDetail'), 'Turning casts on...')
+    end)
+
+    scenario('a TV command that never reports back', function()
+        local st = rows()
+        check(st.tv.Switch()); equal(#st.runs, 1)
+        equal(st.cast.Switch(), false); equal(st.text('MeterCastDetail'), 'A TV command is still running.')
+        st.time = st.time + 19; st.update()
+        equal(st.cast.Switch(), false, 'refused for the 20 s it counts as running'); equal(#st.runs, 1)
+        st.time = st.time + 2; st.update()
+        equal(st.text('MeterTvDetail'), 'The TV worker is off. Start reads the TV.', 'after 20 s the TV note ends')
+        equal(st.text('MeterCastDetail'), 'Turn on to follow a cast from Chrome.', 'and the Casts note too')
+        check(st.cast.Switch(), 'then the Casts click runs'); equal(#st.runs, 2)
+        equal(st.tv.Switch(), false, 'and a TV click right after it is refused'); equal(st.text('MeterTvDetail'), 'A Casts command is still running.')
+        st.time = st.time + 21; st.update()
+        equal(st.text('MeterCastDetail'), 'Turn on to follow a cast from Chrome.', 'a Casts command that never reports back ends too')
+        equal(st.text('MeterTvDetail'), 'The TV worker is off. Start reads the TV.')
+        check(st.tv.Switch(), 'and the TV row runs again'); equal(#st.runs, 3)
+    end)
+
+    scenario('Casts run, TV click refused, finish, Casts click', function()
+        local st = rows()
+        check(st.cast.Switch(), 'the Casts row runs'); equal(st.runs[1], 'CastOn')
+        equal(st.tv.Switch(), false, 'a TV click right away is refused'); equal(#st.runs, 1)
+        equal(st.text('MeterTvDetail'), 'A Casts command is still running.')
+        st.time = st.time + 2; st.update()
+        equal(st.tv.Switch(), false, 'still refused after an update'); equal(#st.runs, 1)
+        st.finish()
+        equal(st.vars.CastCommandBusyUntil, '0'); equal(st.vars.TvCommandBusyUntil, nil, 'the TV row ran nothing, published nothing')
+        equal(st.text('MeterTvDetail'), 'The TV worker is off. Start reads the TV.', 'the TV refusal note ends with the finish')
+        equal(st.text('MeterCastDetail'), 'Turn on to follow a cast from Chrome.')
+        check(st.cast.Switch(), 'a second Casts click runs: the TV refusal left no busy time behind'); equal(#st.runs, 2)
+        st.finish()
+        check(st.tv.Switch(), 'and so does a TV click'); equal(#st.runs, 3)
+        equal(st.vars.TvCommandBusyUntil, tostring(st.time + 20))
+        st.finish()
+        equal(st.vars.TvCommandBusyUntil, '0', 'the TV finish clears its busy time')
     end)
     return passed, cases
 end

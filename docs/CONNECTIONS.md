@@ -85,13 +85,12 @@ without a TV paired by code.
   removed. The TV row's Forget removes them too.
 - All three run through the TV row's dormant `MeasureTvControl`, one fixed command
   line per click, so the panel's launch lines and plugin count are unchanged. The
-  two rows share its busy state, at once in both directions: the Casts row reads
-  the TV row's running note on `MeterTvDetail` (set the moment it runs, cleared on
-  its finish or after 20 s; its measure value as well), and the TV row reads the
-  `CastCommandBusyUntil` variable the Casts row sets when it runs and clears on its
-  finish. A click on the Casts row meanwhile says *The last command is still
-  running.*; on the TV row, *A Casts command is still running.* (The TV row
-  cannot set a variable itself: its existing checks pin the bangs it may send.)
+  two rows share its busy state, at once in both directions: each row sets a skin
+  variable when it runs (`TvCommandBusyUntil`, `CastCommandBusyUntil`: when its
+  command stops counting as running, 20 s on) and clears it on the host's finish;
+  each reads the other's before running. A click meanwhile is refused with *A TV
+  command is still running.* or *A Casts command is still running.*, a note that
+  ends with that command's finish or busy time.
 
 States: `Off`, `Looking`, `No TV found`, `On` (ready for a cast), `Following`,
 `Several casts` (more than one TV plays YouTube; none is followed), `TV app` (the

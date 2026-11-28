@@ -16,7 +16,7 @@ local TONES = { good = 'GoodColor', warn = 'WarningColor', muted = 'MutedColor' 
 local COMMANDS = { Start = true, Stop = true, Forget = true }
 local PROVIDER = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "TvProvider.ps1" -Command "%s" -Quiet'
 
-local root, applied, shown, confirmUntil, busyUntil, note
+local root, applied, shown, confirmUntil, busyUntil, note, noteUntil, ran
 
 local function safeRoot(value)
     if type(value) ~= 'string' or #value > 2048 or not value:match('^%a:[/\\]') then return nil end
@@ -100,6 +100,8 @@ function Render()
     local now = os.time()
     if confirmUntil and now >= confirmUntil then confirmUntil = nil end
     if busyUntil and now >= busyUntil then busyUntil, note = nil, nil end
+    -- A refusal's note lasts as long as what caused it.
+    if noteUntil and now >= noteUntil then noteUntil, note = nil, nil end
     local entry, paired, running = tv(now)
     if not paired then confirmUntil = nil end
     put('MeterTvState', 'Text', entry[1])
@@ -121,15 +123,25 @@ end
 local function run(command, message)
     if not COMMANDS[command] or not SKIN:GetMeasure(HOST) then return false end
     local now = os.time()
+    -- The Casts row runs its commands through the same host (CastConnections.lua).
+    -- Each row publishes until when its command counts as running in a skin
+    -- variable, read by the other: CastCommandBusyUntil here, TvCommandBusyUntil there.
+    local castBusy = tonumber(SKIN:GetVariable('CastCommandBusyUntil', '0')) or 0
     if busyUntil and now < busyUntil then
         note = 'The last TV command is still running.'
+        Render()
+        return false
+    end
+    if now < castBusy then
+        note, noteUntil = 'A Casts command is still running.', castBusy
         Render()
         return false
     end
     SKIN:Bang('!SetOption', HOST, 'Parameter', string.format(PROVIDER, command))
     SKIN:Bang('!UpdateMeasure', HOST)
     SKIN:Bang('!CommandMeasure', HOST, 'Run')
-    busyUntil, note = now + BUSY_SECONDS, message
+    busyUntil, note, noteUntil, ran = now + BUSY_SECONDS, message, nil, true
+    SKIN:Bang('!SetVariable', 'TvCommandBusyUntil', tostring(busyUntil))
     Render()
     return true
 end
@@ -156,7 +168,9 @@ function Forget()
 end
 
 function CommandFinished()
-    busyUntil, note = nil, nil
+    -- The host's finish (for either row's command): this row's busy time ends.
+    if ran then SKIN:Bang('!SetVariable', 'TvCommandBusyUntil', '0') end
+    busyUntil, note, noteUntil, ran = nil, nil, nil, false
     Render()
     return true
 end
@@ -170,7 +184,7 @@ function PairOpened()
 end
 
 function Initialize()
-    applied, shown, confirmUntil, busyUntil, note = {}, false, nil, nil, nil
+    applied, shown, confirmUntil, busyUntil, note, noteUntil, ran = {}, false, nil, nil, nil, nil, false
     local folder = safeRoot(os.getenv('LOCALAPPDATA'))
     root = folder and folder .. '\\Parallax\\Media\\YouTube\\' or nil
 end

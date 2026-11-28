@@ -76,6 +76,7 @@ user-selected Lucide metadata and playback icons are attributed below.
 | Idle pause — optional, bundled suite component | The hidden `Parallax\Idle` input-idle coordinator (built-in SysInfo `IDLE_TIME`) through `@Resources/Idle/Hook.inc` and `StandDown.lua`; `Modules/Media/CaptureState.inc` (`MediaStandby`) written only by `MediaOptions.lua`. | Only while Global Settings **Idle pause** is 5, 10 or 30 minutes (default Off). Media.ini reloads once into standby (provider cadence, drawer parked) and freezes; input reloads it once back. Setup and Queue freeze in place. Off loads a comment-only include; a standby state saved while the pause is Off is cleared at the next Media.ini load. No coordinator sync 10 s after a standby load, or no beat for 3 minutes, returns to live. See [Idle pause](#idle-pause). |
 | Update check — optional, bundled suite component | Automatic update check: Rainmeter's built-in WebParser and the bundled `@Resources/Update/Hook1.inc` (`Update.lua`, `Feed.inc`, `State.inc`, `Version.inc`). | Optional bundled suite component, on by default: Global Settings **Updates** > **Auto check** Daily (`UpdateCheck=1`). Off loads the comment-only `Hook0.inc`. About once a day, one request for the release feed on github.com, made by whichever loaded utility finds the check due (60 s after a load, then an hourly `[!Delay]` look); a newer release opens the `Parallax\Update` prompt. No meter, process or plugin; offline and failed checks are recorded quietly and retried after an hour. See [Updates](../UPDATES.md). |
 | Spotify queue — optional | Bundled `QueueProvider.ps1`, `QueueCore.psm1`, `QueueAuth.psm1` and the shared `ProviderOwner.psm1` owner lease; Rainmeter's bundled RunCommand plugin; Windows PowerShell 5.1/.NET; network access; Spotify Developer app public Client ID and user-authorized PKCE sign-in. The [queue setup guide](../../Skins/Parallax/@Resources/Modules/Media/Queue/README.md) records Development Mode prerequisites, including owner Premium and user allowlisting. No client secret. | Start, Stop, Restart and Disconnect use dormant `State=Hide` RunCommand controls with a fixed allowlist and do not overlap. One opt-in worker requests every 30 seconds by default, configurable to 30–150 seconds, subject to backoff/quota pauses. Sign in deliberately retains a visible setup console/browser flow. Passive views read local snapshots on their update. Missing, stopped, expired or failed data produces explicit status and suppresses rows. Since 2026-10-27, clicking a row or **Refresh** runs one short hidden `QueueProvider.ps1 -Command Play`/`Refresh` on a dormant `State=Hide` RunCommand host (`Queue/QueueControlHost.inc` in Media.ini; Queue.ini's existing host); it only hands a request file to the running worker and exits. Since 2026-11-24 a row click writes that file itself and the process is only its fallback. Playing a row needs the optional `user-modify-playback-state` permission, now requested at sign-in; a grant without it keeps reading the queue but rows are not clickable until you sign in again. Spotify's skip and start endpoints act on the account's active device and need Premium. A click on a later row also reads what is playing and, once per album or playlist, its song addresses, kept in memory only. Since 2026-11-19 each read also fetches the shown items' covers (Spotify's smallest image, 64 px for albums) once from Spotify's image CDN only (`*.scdn.co`, `*.spotifycdn.com`), over HTTPS, without the token, at most 256 KB and 5 s each, into `covers\` beside the snapshot (current-user ACL, pruned to 120 files, deleted on Disconnect); a failed URL waits 5 minutes. Since 2026-11-24 the snapshot (`PARALLAX_QUEUE_V5`) also names the track its rows come after, and the drawer [follows the player](#queue-follows-the-player-2026-11-24): a track change asks the running worker for one extra read (at most three), by a request file the reader writes itself, with no process. The [Playlists view](#playlists-view-2026-11-24) needs a sign-in that includes `playlist-read-private` (and `playlist-read-collaborative` for collaborative ones); without it the view says **Sign in again** and the queue is unaffected. It reads the list only when opened or refreshed. |
+| Casts followed on the TV — optional, opt-in, experimental (2026-11-28) | The TV queue's bundled files above (the Cast code is in `TvLounge.psm1`, the cast key in `TvStore.psm1`) and Connections' bundled `Modules/Connections/CastConnections.lua`; Windows PowerShell 5.1 and built-in .NET (TLS, DPAPI); a Google Cast device on the home network (tried: one smart TV) reachable from this PC on a private or link-local IPv4 address (mDNS on UDP 5353, the Cast channel on TCP 8009); network access to `www.youtube.com` for commands (the Lounge API with the cast key). No TV-code pairing needed, no account, plugin, download or third-party code. Data only in `%LOCALAPPDATA%\Parallax\Media\YouTube` (`cast.intent`, `cast.dpapi`, `cast.status`). | Off until **Connections > Casts > Turn on**. Then the same long-lived worker asks mDNS for Cast devices (once, then after 30 s, 60 s, 120 s, up to 5 min while none is found; again every 15 min when not following), keeps one read-only Cast channel per device (at most 4; PING every 5 s, receiver status every 20 s, media status every 5 s while following) and launches no process. It sends a device only CONNECT, GET_STATUS, PING, PONG and, to a YouTube app already running, `getMdxSessionStatus` (enforced in code). Cast devices use self-signed certificates: the worker accepts the device's certificate for that one TLS stream only (never process-wide), so the channel is encrypted but the device is not authenticated. Play, pause and next bind a Lounge session with the cast key, send once and leave; the token is asked of YouTube at the first command only. If no device is found the row says so and the card follows the normal rules; if the Cast channel or YouTube changes, the row shows `Unavailable` or `No cast key` and nothing is guessed. **Forget** (Casts row) removes the switch, the key and the state; the TV row's Forget also removes them. See [Casts followed on the TV](#casts-followed-on-the-tv-stage-3-2026-11-28). |
 | YouTube on the TV (TV queue) — optional, experimental (2026-11-27) | Bundled `TvQueue/TvProvider.ps1`, `TvLounge.psm1`, `TvStore.psm1` and the shared `ProviderOwner.psm1` owner lease; Windows PowerShell 5.1 and built-in .NET (DPAPI for the pairing); network access to `www.youtube.com` (YouTube's **unofficial, undocumented** Lounge remote API, and public oEmbed for titles); a TV whose YouTube app offers **Link with TV code**. No account sign-in, key, plugin, download or third-party code (written from protocol facts; nothing from GPL projects). Data only in `%LOCALAPPDATA%\Parallax\Media\YouTube` (current-user ACL). | Nothing runs until you pair (a visible console) or press Start. One long-lived opt-in worker holds one long poll to YouTube for the TV's events and sends commands on that same session; it steps every 250 ms locally (requests, Stop), launches no process to poll, backs off 5–300 s after failures and rejoins at least 10 s after the TV leaves. Titles: one oEmbed lookup per shown video, cached in memory only. The drawer reads `tv.snapshot` on its existing update; it shows the TV only while nothing plays on this PC. A row click writes `tv.request` (no process). If YouTube changes the API, the worker shows `error` and the drawer stays as it was. Since stage 3 the same oEmbed answer also gives the channel name, and the worker downloads the current video's thumbnail from YouTube's public thumbnail host (`i.ytimg.com`, `mqdefault.jpg`, one request per video, the video id only, no token; a JPEG of at most 256 KB) into one of two private slots, `tv.cover1.jpg` / `tv.cover2.jpg`, removed by Forget, Stop and a clean worker end; without it the card shows N/A. Loading the player (`Media.ini`) resumes a worker you started and did not stop, through one inert hidden host, `MeasureMediaTvResume`. Pair, Start, Stop and Forget are on the [Connections](../CONNECTIONS.md#youtube-on-the-tv) panel's TV row. See [YouTube on the TV](#youtube-on-the-tv-tv-queue-2026-11-27). |
 | Cover preview — optional, in development, off by default (`MediaCoverPreview=1`) | Network access to `i.ytimg.com` (YouTube's thumbnail host, undocumented frame addresses); the WebNowPlaying plugin's cover address; built-in `WebParser`. | Three small downloads per video, cycled once a second while it plays. Offline or without frames the normal cover stays. |
 | Live video cover — optional, in development, off by default (`MediaVideoCover=1`) | Our own `ParallaxVideoCover` plugin, 64-bit trial build, **not bundled**; browser picture-in-picture, or Chrome's installed YouTube web app (read through Windows UI Automation, which switches Chrome's accessibility support on). | Without the plugin Rainmeter logs that it cannot load and the cover stays. |
@@ -1701,6 +1702,66 @@ snapshots so far), how long a pairing lasts, recovery after sleep, other TVs and
 app versions, private videos' titles, the resume on a live Media load (only its
 logic and the host's declaration are tested), and the Connections row's buttons
 and appearance on a live desktop.
+
+### Casts followed on the TV (stage 3, 2026-11-28)
+
+Goal `youtube-playback`, stage 3, lane `tv-cast-link`, added after the live try
+of 2026-11-27: during a Chrome cast the TV moved on after the first video while the
+casting tab (and so the card) stayed on the old title reading paused, and Next from
+Media advanced only the tab. Opt-in: **Connections > YouTube on the TV > Casts >
+Turn on**. Works with or without a TV paired by code.
+
+- **What it reads.** The TV worker finds Cast devices on the home network (mDNS),
+  keeps a read-only Cast channel to them and follows the YouTube cast on the same
+  snapshot the card reads (`source=cast`): title and channel from the TV's own
+  media status, play state, position and length; the thumbnail as for the TV app.
+  It follows only the device whose Cast name matches the TV paired by code, or else
+  the single device running YouTube; with two or more it says *Several casts* and
+  follows none. A cast whose screen is the one paired by code is the TV's own app
+  and is left to the TV row's worker session.
+- **The card follows the TV** (`QueueReader.castView`, ruled after grading): a
+  followed cast counts as the TV under the one rule (something playing on this PC
+  wins; else a playing TV or cast shows; nothing playing keeps what was shown last),
+  with or without a casting tab here. So a playing cast beats a paused Spotify, it
+  stays shown after the casting tab is closed, and a cast from a phone to this TV
+  shows too. The casting tab never wins: a YouTube player here that is not itself
+  playing (the browser does not report its video playing: the tab, paused or
+  lagging) counts as nothing. YouTube really playing here, and any other player,
+  are this PC as usual. When the cast stops, the snapshot leaves the cast at once
+  and the normal rules apply.
+- **Controls.** Play/pause and next go to the cast: the worker asks the cast app
+  for its screen id once per cast session (the cast key can differ per cast),
+  asks YouTube for its token at the first command, binds a Lounge session, sends
+  the command once and leaves. A refused key is asked for again from the cast app;
+  the command is not resent. Previous stays greyed. The drawer says *Up next is
+  not available while casting* (no up next for casts).
+- **Privacy.** The cast key (screen id and token) is sealed with DPAPI for this
+  Windows account in `cast.dpapi`; no device name, address, screen id, token or
+  video id is written to the snapshot, `cast.status` or the diagnostics log.
+  **Forget** on the Casts row removes the switch, the key and the state. The worker
+  saves a key only while casts are on, checked under the same lock Forget holds
+  while it removes them, so nothing is written back after Forget.
+- **Update.** A worker already running when Parallax is updated is restarted once,
+  hidden, the next time Media's player loads (its code stamp, `worker.stamp`,
+  differs from the files on disk; a worker from before stamps counts as old).
+  Resume only starts a new worker with `-Takeover`, which stops the old one and
+  waits for it itself, so a Resume cut off by its host's 15 s timeout leaves no stop
+  barrier behind. The user's Stop is respected and it never loops (`upgrade.marker`).
+
+**Offline checks:** `TvQueue/tests/Test-TvCastCore.ps1` (address rule, mDNS
+parsing, Cast frames, the TLS channel against a stand-in device on 127.0.0.1, the
+allowlist of messages, status parsing, the DPAPI key, Forget, the source line),
+`Test-TvCastWorker.ps1` (the switch, following, next/pause/play once each, the TV
+moving on by itself, the end of a cast, a new key per cast, several devices, the
+TV's own app, gentle discovery, Forget, nothing secret in snapshot or log),
+`Test-TvCastLua.ps1` (the reader's cast rule, card and drawer, Connections' Casts
+row) and `Test-TvUpgrade.ps1` (the restart after an update). **Not verified:**
+everything on a real network and TV: discovery on this PC's network, the Cast
+channel held for hours, whether the TV pushes media status (the worker also asks
+every 5 s), whether the Cast name matches the TV-code pairing's name, the TV's own
+app showing as a Cast app, commands with the cast key in this worker, the Casts
+row's look and text fit on a live desktop, and the restart after a real update.
+The live checklist is [tv-player-card-live.md](../handoffs/tv-player-card-live.md#casts-followed-on-the-tv).
 
 ## Validation report
 

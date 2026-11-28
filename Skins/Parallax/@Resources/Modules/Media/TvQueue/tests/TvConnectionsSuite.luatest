@@ -50,6 +50,7 @@ function Suite.run(sourcePath)
             elseif bang == '!CommandMeasure' then
                 check(a[1] == 'MeasureTvControl' and a[2] == 'Run', 'only the TV host runs'); f.runs = f.runs + 1
             elseif bang == '!UpdateMeterGroup' then equal(a[1], 'TvConnectionsData')
+            elseif bang == '!SetVariable' then equal(a[1], 'TvCommandBusyUntil', 'only the TV busy time is published')
             elseif bang == '!Redraw' then
             else error('unexpected bang ' .. tostring(bang)) end
         end

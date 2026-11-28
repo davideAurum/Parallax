@@ -3,9 +3,10 @@
 # installed and Rainmeter is not touched.
 #   .\Run-Trial.ps1 -Mode synthetic          our own test picture only
 #   .\Run-Trial.ps1 -Mode browser            with a YouTube video playing
+#   .\Run-Trial.ps1 -Mode cover              covers that screen for 30 s
 #   .\Run-Trial.ps1 -Mode pip                with picture-in-picture open
 param(
-    [ValidateSet('synthetic', 'browser', 'pip')][string]$Mode = 'synthetic',
+    [ValidateSet('synthetic', 'browser', 'pip', 'cover')][string]$Mode = 'synthetic',
     [string]$Crop,
     [switch]$BuildOnly,
     [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) 'parallax-video-cover')

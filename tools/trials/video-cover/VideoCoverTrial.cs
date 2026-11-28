@@ -5,6 +5,7 @@
 //
 //   synthetic           our own animated window as the source
 //   browser | pip       a YouTube browser window / the picture-in-picture window
+//   cover               the covered case again, longer, plus load
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,10 +54,13 @@ static class Native
 // A borderless, always-on-top window that never takes focus.
 class Panel0 : Form
 {
-    readonly bool layered;
-    public Panel0(Rectangle bounds, bool layered)
+    readonly bool layered, occluder;
+    // occluder: a window Chrome counts as covering it. Its occlusion tracker
+    // skips tool windows, so such a lid must not be one.
+    public Panel0(Rectangle bounds, bool layered, bool occluder = false)
     {
         this.layered = layered;
+        this.occluder = occluder;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -70,7 +74,8 @@ class Panel0 : Form
         get
         {
             CreateParams p = base.CreateParams;
-            p.ExStyle |= 0x08000000 | 0x80 | 0x8;      // NOACTIVATE, TOOLWINDOW, TOPMOST
+            p.ExStyle |= 0x08000000 | 0x8;             // NOACTIVATE, TOPMOST
+            if (!occluder) p.ExStyle |= 0x80;          // TOOLWINDOW
             if (layered) p.ExStyle |= 0x80000;         // LAYERED, as Rainmeter skins are
             return p;
         }
@@ -320,7 +325,7 @@ static class Program
                 t.Show(Side, crop, true); Pump(500);
                 Console.WriteLine("as it is:        " + Watch(cover, 6000));
                 Console.WriteLine("load, 8 s:       " + Load(8));
-                using (Panel0 lid = new Panel0(Rectangle.FromLTRB(home.L, home.T, home.R, home.B), false))
+                using (Panel0 lid = new Panel0(Rectangle.FromLTRB(home.L, home.T, home.R, home.B), false, true))
                 {
                     lid.BackColor = Color.DimGray; lid.Show();
                     Native.SetWindowPos(cover.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
@@ -358,6 +363,42 @@ static class Program
         }
     }
 
+    static Rectangle WindowBounds(IntPtr h)
+    {
+        Native.RECT r; Native.GetWindowRect(h, out r);
+        return Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
+    }
+
+    // A harder second look at the covered case: the lid takes the browser's
+    // whole screen and window and stays 30 s. Load is read without and with the thumbnail.
+    static void Cover()
+    {
+        IntPtr src = Find(false);
+        if (src == IntPtr.Zero) { Console.WriteLine("No browser window with a YouTube tab in front found."); return; }
+        Screen on = Screen.FromHandle(src);
+        Screen show = Screen.AllScreens.FirstOrDefault(s => s.DeviceName != on.DeviceName) ?? on;
+        Rectangle area = show.WorkingArea;
+        Console.WriteLine("load without thumbnail: " + Load(8));
+        using (Panel0 cover = new Panel0(new Rectangle(area.Right - Side - 24, area.Bottom - Side - 24, Side, Side), true))
+        {
+            cover.Show(); cover.PaintLayered(255);
+            using (Thumb t = new Thumb(cover.Handle, src))
+            {
+                t.Show(Side, new RectangleF(0, 0, 1, 1), true); Pump(500);
+                Console.WriteLine("load with thumbnail:    " + Load(8));
+                using (Panel0 lid = new Panel0(Rectangle.Union(on.Bounds, WindowBounds(src)), false, true))
+                {
+                    lid.BackColor = Color.DimGray; lid.Show();
+                    Native.SetWindowPos(cover.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13);
+                    Pump(1000);
+                    Native.RECT b, l; Native.GetWindowRect(src, out b); Native.GetWindowRect(lid.Handle, out l);
+                    Console.WriteLine("browser {0},{1},{2},{3}  lid {4},{5},{6},{7}", b.L, b.T, b.R, b.B, l.L, l.T, l.R, l.B);
+                    for (int i = 1; i <= 3; i++) Console.WriteLine("covered, {0,2} s:         {1}", i * 10, Watch(cover, 10000));
+                }
+            }
+        }
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -372,7 +413,8 @@ static class Program
         if (mode == "synthetic") Synthetic();
         else if (mode == "browser") Browser(false, crop);
         else if (mode == "pip") Browser(true, crop);
-        else { Console.WriteLine("usage: VideoCoverTrial synthetic | browser [x,y,w,h] | pip"); return 2; }
+        else if (mode == "cover") Cover();
+        else { Console.WriteLine("usage: VideoCoverTrial synthetic | browser [x,y,w,h] | pip | cover"); return 2; }
         return 0;
     }
 }

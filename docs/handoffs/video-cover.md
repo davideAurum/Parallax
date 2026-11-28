@@ -1,90 +1,128 @@
 # Handoff: can Media's cover mirror the video? (2026-11-27)
 
-**Status: preliminary. The browser trial has not run yet**, so there is no final
-go/no-go. Casts to a TV are out of scope (the picture exists only on the TV).
+## Verdict
 
-## Leaning so far
+**Technically yes. No-go as a Media feature for now.** Windows can show a live
+copy of the browser window in a cover-sized square, but it copies the *window*,
+not the video. Cropping to the video is unsolved, and the cover would show other
+pages when the tab changes. Casts to a TV are out of scope (the picture exists
+only on the TV).
 
-A live mirror looks possible but with real limits; do not build it until the
-on-screen trials below answer them. A cheap still-thumbnail change is available
-either way.
+**Recommended instead:** for video players, show the whole 16:9 thumbnail in the
+square cover (bars above and below) instead of cutting off its sides. Not built.
+
+**One lead worth another short trial if a moving picture matters:** mirror
+Chrome's picture-in-picture (PiP) window. It holds only the video, so there is
+nothing to crop or follow. Not tried.
 
 ## Actually tried
 
-| Check | Result |
-| --- | --- |
-| Compiler for a separate helper window | `Run-Trial.ps1 -BuildOnly` builds with the `csc.exe` that ships with Windows. Nothing installed. |
-| Native DLL export, as a Rainmeter plugin needs | `Test-ExportProbe.ps1`: inbox `ilasm.exe` built a DLL whose export returned 42 under Windows PowerShell. Rainmeter was not involved and this is not a plugin. |
-| Compilers present | No Visual Studio, MSVC, Windows SDK, CMake, Rust or GCC. .NET SDK 10.0.404 and .NET Framework `csc`/`ilasm` are present. |
-| Rainmeter's skin windows (read-only) | Layered windows (`WS_EX_LAYERED`), not topmost. Rainmeter 4.5.28. |
-| Saved cover files (size only) | The player's `cover.png` was 300x300 at the time; what it was playing was not checked, so YouTube's size is unverified. |
+Surface Laptop Studio, Windows build 26300, Chrome 158.0.8127.88, Rainmeter
+4.5.28. The user approved the on-screen runs. Rainmeter was not changed.
 
-### Test-window trial (our own animated window, run twice, user approved)
+### Chrome window playing YouTube
+
+The whole window's centre square in a 300 px always-on-top layered window of the
+trial's own. "Updating" means its pixels changed between looks 250 ms apart. It
+cannot tell video from other movement on the page, and no image was saved.
 
 | Case | Result |
 | --- | --- |
-| Thumbnail on a layered window, as Rainmeter's skins are | Registers and shows, also over fully transparent pixels and across 20 repaints. |
-| Source covered, or mostly offscreen | Keeps updating. |
-| Source minimized | Picture stays on screen but is frozen. |
-| Source resized | Follows after the crop is applied again. |
-| Square cover, 16:9 source | Both centre crop and letterbox draw and update; the look was not inspected. |
-| Load | `dwm.exe` rose about 3% of one core and under 1% GPU with two 300 px thumbnails of a 10 fps source. One 8 s sample each on a desktop in use, so rough. |
+| Window in front | Updating (23/23 looks). |
+| Covered by another window | Updating: 8 s once, then 30 s in each of two longer runs (the last with the cover over the window's whole rectangle, invisible borders included). |
+| Resized (1920x1032 to 1274x690) | Updating after the crop was applied again. |
+| Minimized | **Frozen** on the last picture (0/30). |
+| Restored | Updating again; window put back maximized. |
+| Load added to `dwm.exe` | About 5 to 10% of one core and 2 points of GPU. Three rough 8 s readings on a desktop in use. The trial program itself stayed near 1% of one core. |
 
-This is an ordinary window. A browser may stop drawing when covered, so these
-rows say nothing yet about YouTube.
+Chromium's own documentation led us to expect a freeze when covered (see below).
+It did not happen here. Why is unknown, so another Chrome version or setting
+could behave differently.
 
-## Read in sources, not tried
+### Our own animated test window
 
-- A DWM thumbnail needs a destination window **owned by the calling process**
-  ([DwmRegisterThumbnail](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmregisterthumbnail)).
-  So the choices are a plugin inside Rainmeter (draws on the skin window itself)
-  or a helper program that floats its own window over the cover (no plugin).
-- Chrome stops drawing windows it considers fully covered. Its fix for
-  thumbnails covers only the taskbar preview and Alt+Tab
-  ([Chromium 40724610](https://issues.chromium.org/issues/40724610)), so a
-  third-party thumbnail of a covered browser would likely freeze.
-- A thumbnail shows the window, not the video: after a tab switch the cover
-  would show whatever page is then in front. This is a privacy cost.
-- The WebNowPlaying extension sends the largest thumbnail YouTube lists, with
-  the URL's query removed
-  ([YouTube adapter](https://github.com/keifufu/WebNowPlaying/blob/main/src/extension/content/injected/sites/YouTube.ts));
-  the plugin saves the downloaded bytes unchanged. Media shows it with
-  `PreserveAspectRatio=2`, so a 16:9 image loses 44% of its width.
+| Case | Result |
+| --- | --- |
+| Thumbnail on a layered window, as Rainmeter's skins are | Shows, also over fully transparent pixels and across 20 repaints. |
+| Source covered or mostly offscreen | Updating. |
+| Source minimized | Frozen. |
+| 16:9 source in a square | Centre crop and letterbox both drew; the look was not inspected. |
+
+### Building
+
+| Check | Result |
+| --- | --- |
+| Separate helper program | Builds with the `csc.exe` that ships with Windows. |
+| Native DLL export, as a plugin needs | `Test-ExportProbe.ps1`: the inbox `ilasm.exe` made a DLL whose export returned 42. Not a plugin; Rainmeter was not involved. |
+| Compilers present | No Visual Studio, MSVC, Windows SDK, CMake, Rust or GCC. .NET SDK 10.0.404 and .NET Framework `csc`/`ilasm` are present. |
+
+### Thumbnail
+
+With a video playing, the plugin's saved cover was a 1280x720 JPEG (written
+minutes after playback started). That is already far more than the cover needs,
+so a "sharper" thumbnail would change nothing visible.
+
+## Why no-go
+
+1. **Cropping.** Nothing Media reads says where the video is inside the window.
+   The trial showed the middle of the whole window. Fixed fractions would break
+   with theater mode, scrolling, the sidebar or a window resize, so "the crop
+   follows the video" was **not achieved or tried**.
+2. **Tab switches.** A window thumbnail shows whatever the window shows, so the
+   cover would display other pages on the desktop. This follows from how
+   thumbnails work; it was not separately recorded.
+3. **Minimized** means a frozen picture.
+4. **New binary to own.** A DWM thumbnail needs a destination window owned by the
+   calling process
+   ([DwmRegisterThumbnail](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmregisterthumbnail)):
+   a Rainmeter plugin, or a helper window floated over the cover that must follow
+   the skin's position, layer and visibility.
+5. **Looks.** The thumbnail is drawn over the destination's own content, so the
+   cover's rounded corners, border and overlays would not apply to it.
 
 ## The three candidates
 
-1. **Live window preview.** Open. The picture-in-picture (PiP) window is the
-   promising source: it holds only the video, so nothing needs cropping or
-   following, and it survives tab switches. Its costs: the user must open it and
-   it stays visible on screen. Cropping an ordinary browser window needs the
-   video's position inside the page, which nothing Media reads provides; fixed
-   fractions break when the layout changes (theater, scroll, ads, sidebar).
-2. **Frames from a browser extension.** Not recommended, not tried. It needs our
-   own extension plus a local channel, writes or decodes every frame, and hidden
-   tabs are throttled. Rainmeter is not a video renderer.
-3. **Still thumbnail.** Low cost. "Sharper" is unlikely to matter at the cover's
-   size; showing the whole 16:9 frame (`PreserveAspectRatio=1`, bars above and
-   below) for video players is the visible change. YouTube images that carry
-   their own bars are possible and unverified.
+1. **Live window preview.** Works for the whole window; fails on 1 to 3 above.
+   The PiP window would remove 1 and 2, at the price of the user opening it and
+   it staying visible on screen. Chrome can also open it automatically on some
+   sites
+   ([Chrome](https://developer.chrome.com/blog/automatic-picture-in-picture-media-playback)).
+2. **Frames from a browser extension.** Not tried, not recommended: our own
+   extension plus a local channel, an image decoded every frame, and Rainmeter
+   is not a video renderer.
+3. **Still thumbnail.** Media uses `PreserveAspectRatio=2`, which keeps only the
+   middle 56% of a 16:9 image. `PreserveAspectRatio=1` for video players shows
+   all of it. YouTube images with bars built in are possible and unchecked.
 
 ## What a plugin would need on this machine
 
 - **Normal route:** Visual Studio Build Tools (C++ workload and Windows SDK), a
-  multi-gigabyte install the user would have to approve, then 32- and 64-bit
-  DLLs bundled like the other plugins.
-- **No-install route:** hand-written IL assembled by `ilasm` (export proven
-  above). Feasible for something this small, but hard to maintain.
+  multi-gigabyte install needing the user's approval, then 32- and 64-bit DLLs
+  bundled like the other plugins.
+- **No-install route:** hand-written IL assembled by `ilasm`. Possible for
+  something this small, but hard to maintain.
 - C# Native AOT would also need the MSVC linker and a package download.
+
+## Read in sources, not tried
+
+- Chrome stops drawing windows it considers fully covered; its exception for
+  thumbnails is the taskbar preview and Alt+Tab
+  ([Chromium 40724610](https://issues.chromium.org/issues/40724610), 2020).
+- The WebNowPlaying extension sends the largest thumbnail YouTube lists, with the
+  URL's query removed
+  ([YouTube adapter](https://github.com/keifufu/WebNowPlaying/blob/main/src/extension/content/injected/sites/YouTube.ts));
+  the plugin saves the download unchanged.
 
 ## Unverified
 
-A real browser or Rainmeter skin window: behaviour covered, minimized, resized
-and restored; CPU/GPU cost with real video; PiP window detection; DRM video (a black
-picture is likely); effect on this hybrid laptop's discrete GPU; Edge and
-Firefox.
+The PiP window; the thumbnail inside a Rainmeter plugin or on a real skin window;
+what the preview looked like to the eye; Edge and Firefox; video fullscreen; a
+locked or sleeping screen; DRM video (a black picture is likely); load on battery
+and whether it wakes this laptop's discrete GPU.
 
 ## Trial code
 
-[`tools/trials/video-cover/`](../../tools/trials/video-cover/): `Run-Trial.ps1`
-(`synthetic`, `browser`, `pip`; each opens windows) and `Test-ExportProbe.ps1`.
-No images are saved and no window titles are printed.
+[`tools/trials/video-cover/`](../../tools/trials/video-cover/). `Run-Trial.ps1`
+modes `synthetic`, `browser`, `cover` and `pip` (`pip` never run) each open
+windows; `Test-ExportProbe.ps1` opens none. No images are saved and no window
+titles are printed. Not part of any package or release.

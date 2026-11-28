@@ -57,7 +57,8 @@ optional [TV queue](modules/Media.md#youtube-on-the-tv-tv-queue-2026-11-27).
   visible console, which asks for the code under the TV's **Link with TV code**.
 - **Start** / **Stop** and **Forget** show only while a pairing is saved. Each runs
   the same helper hidden, once per click, through the dormant `MeasureTvControl`.
-  The first Forget click asks, the second acts.
+  The first Forget click asks, the second acts. Forget also removes the TV
+  thumbnails Media's player card shows (stage 3).
 - These are the only launches added. `Test-Connections.ps1` lists them, and
   `tools/Test-Parallax.ps1` lets the Pair console launch directly only as that exact
   action on `MeterTvPair` in `Connections\Connections.ini`.

@@ -111,8 +111,19 @@ $script:TvStandInServer = {
             if ($path -ceq '/oembed') {
                 $watch = [string]$query['url']
                 $id = if ($watch -match 'v=([A-Za-z0-9_-]{11})$') { $Matches[1] } else { '' }
-                if ($id -and $State.Titles.ContainsKey($id)) { Send-Reply $client 200 $json.Serialize(@{ title = $State.Titles[$id]; author_name = 'x' }) 'application/json' }
+                $channel = if ($State.Channels.ContainsKey($id)) { $State.Channels[$id] } else { 'x' }
+                if ($id -and $State.Titles.ContainsKey($id)) { Send-Reply $client 200 $json.Serialize(@{ title = $State.Titles[$id]; author_name = $channel }) 'application/json' }
                 else { Send-Reply $client 404 'Not Found' }
+                continue
+            }
+            if ($path -cmatch '\A/vi/([A-Za-z0-9_-]{11})/mqdefault\.jpg\z') {
+                # Thumbnails: the test's made-up bytes, or 404.
+                $id = $Matches[1]
+                if ($State.Thumbs.ContainsKey($id)) {
+                    $bytes = [byte[]]$State.Thumbs[$id]
+                    $h = $ascii.GetBytes("HTTP/1.1 200 X`r`nContent-Type: image/jpeg`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+                    $s = $client.GetStream(); $s.Write($h, 0, $h.Length); $s.Write($bytes, 0, $bytes.Length); $s.Flush(); $client.Close()
+                } else { Send-Reply $client 404 'Not Found' }
                 continue
             }
             if ($path -cne '/api/lounge/bc/bind') { Send-Reply $client 404 'no'; continue }
@@ -168,6 +179,8 @@ function Start-TvStandIn {
         BindEvents = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
         Reactions = [hashtable]::Synchronized(@{})
         Titles = [hashtable]::Synchronized(@{})
+        Channels = [hashtable]::Synchronized(@{})
+        Thumbs = [hashtable]::Synchronized(@{})
         Outbox = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
         Backlog = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
         ClosePolls = $false

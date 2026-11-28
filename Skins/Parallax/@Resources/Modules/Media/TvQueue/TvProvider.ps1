@@ -39,6 +39,9 @@ $script:ValidSeconds = 150
 $script:TitleMissingMs = 3600000
 $script:TitleRetryMs = 300000
 $script:TitleLimit = 400
+# Thumbnail: only the current video's, at most one download per pass; a missing
+# one is asked again after an hour, a failed one after five minutes.
+$script:CoverLimit = 262144
 $script:RowLimit = 20
 
 function Show-TvHelp {
@@ -146,6 +149,9 @@ function New-TvWorker {
         Notice = ''; Observed = 0L; RowsKey = $null; PublishedAt = 0L; LastText = ''
         Views = [Collections.Generic.List[object]]::new()
         Titles = @{}
+        # The current video's thumbnail: which video it shows, its slot (1 or 2,
+        # 0 for none) and when a failed download may be tried again.
+        CoverVideo = ''; CoverSlot = 0; CoverMiss = ''; CoverRetryAt = 0L; LookedUp = $false
     }
 }
 
@@ -162,6 +168,12 @@ function Get-TvWorkerState {
 function Get-TvCachedTitle {
     param([object]$Worker, [string]$VideoId)
     if ($VideoId -and $Worker.Titles.ContainsKey($VideoId)) { return [string]$Worker.Titles[$VideoId].Title }
+    return ''
+}
+
+function Get-TvCachedChannel {
+    param([object]$Worker, [string]$VideoId)
+    if ($VideoId -and $Worker.Titles.ContainsKey($VideoId)) { return [string]$Worker.Titles[$VideoId].Channel }
     return ''
 }
 
@@ -193,7 +205,8 @@ function Publish-TvWorker {
         $titles = [string[]]@($up.Ids | ForEach-Object { Get-TvCachedTitle $Worker $_ })
         $snapshot = New-TvSnapshot -State ready -Observed $Worker.Observed -ValidUntil ([Math]::Max($now, $Worker.Observed) + $script:ValidSeconds) -Play (Get-TvPlayName $player.State) `
             -PositionMs (Get-TvPositionMs $player $NowMs) -PositionAtMs $NowMs -DurationMs $player.DurationMs -UpNext $up.Status -List $up.Kind -Total $up.Total `
-            -Notice $notice -CurrentTitle (Get-TvCachedTitle $Worker $player.VideoId) -Titles $titles
+            -Notice $notice -CurrentTitle (Get-TvCachedTitle $Worker $player.VideoId) -Titles $titles `
+            -CurrentChannel (Get-TvCachedChannel $Worker $player.VideoId) -Cover $(if ($player.VideoId -and $Worker.CoverVideo -ceq $player.VideoId) { $Worker.CoverSlot } else { 0 })
     }
     Publish-TvSnapshot $Worker.Root $snapshot
     $Worker.PublishedAt = $NowMs
@@ -216,12 +229,38 @@ function Update-TvTitle {
         }
         if ($Worker.Titles.Count -ge $script:TitleLimit) { $Worker.Titles.Clear() }
         $answer = Invoke-TvHttp (New-TvTitleRequest $id) -TimeoutSeconds 5 -Limit 65536
-        $title = if ($answer.Status -eq 200) { ConvertFrom-TvTitleAnswer $answer.Text } else { '' }
+        $video = if ($answer.Status -eq 200) { ConvertFrom-TvVideoAnswer $answer.Text } else { [pscustomobject]@{ Title = ''; Channel = '' } }
+        $title = $video.Title
         $retry = if ($title) { 0L } elseif ($answer.Status -in @(401, 403, 404)) { $NowMs + $script:TitleMissingMs } else { $NowMs + $script:TitleRetryMs }
-        $Worker.Titles[$id] = [pscustomobject]@{ Title = $title; RetryAt = $retry }
+        $Worker.Titles[$id] = [pscustomobject]@{ Title = $title; Channel = $video.Channel; RetryAt = $retry }
+        $Worker.LookedUp = $true
         return [bool]$title
     }
     return $false
+}
+
+function Update-TvCover {
+    # Downloads the current video's thumbnail into the slot not shown now, once
+    # per video. Returns $true when a new one is ready to be named.
+    param([object]$Worker, [long]$NowMs = (Get-TvUnixMs))
+    if ((Get-TvWorkerState $Worker) -cne 'ready') { return $false }
+    $id = $Worker.Player.VideoId
+    if (-not $id -or $id -ceq $Worker.CoverVideo) { return $false }
+    if ($id -ceq $Worker.CoverMiss -and $Worker.CoverRetryAt -gt $NowMs) { return $false }
+    $answer = Invoke-TvHttp (New-TvThumbRequest $id) -TimeoutSeconds 5 -Limit $script:CoverLimit -Binary
+    $bytes = if ($answer.Status -eq 200 -and $answer.PSObject.Properties['Data']) { [byte[]]$answer.Data } else { $null }
+    if (-not (Test-TvJpeg $bytes)) {
+        $Worker.CoverMiss = $id
+        $Worker.CoverRetryAt = if ($answer.Status -in @(401, 403, 404)) { $NowMs + $script:TitleMissingMs } else { $NowMs + $script:TitleRetryMs }
+        Write-TvWorkerLog $Worker ('thumbnail http=' + $answer.Status + ' usable=no')
+        return $false
+    }
+    $slot = if ($Worker.CoverSlot -eq 1) { 2 } else { 1 }
+    try { Save-TvCover $Worker.Root $slot $bytes } catch { $Worker.CoverMiss = $id; $Worker.CoverRetryAt = $NowMs + $script:TitleRetryMs; return $false }
+    $Worker.CoverVideo = $id
+    $Worker.CoverSlot = $slot
+    $Worker.CoverMiss = ''
+    return $true
 }
 
 function Invoke-TvAction {
@@ -356,7 +395,10 @@ function Step-TvWorker {
         $Worker.Notice = Invoke-TvAction $Worker $request
         $publish = $true
     }
+    $Worker.LookedUp = $false
     if (Update-TvTitle $Worker) { $publish = $true }
+    # One lookup per pass: the thumbnail waits while titles are being asked.
+    if (-not $Worker.LookedUp -and (Update-TvCover $Worker)) { $publish = $true }
     if ($publish -or $Worker.Player.Changed -or (Get-TvWorkerState $Worker) -cne $before -or (Get-TvUnixMs) - $Worker.PublishedAt -ge $script:HeartbeatMs) { Publish-TvWorker $Worker }
 }
 
@@ -404,6 +446,8 @@ function Invoke-TvRun {
             # When Rainmeter is gone the snapshot is left as is: intent is kept and
             # the next skin load resumes. A fatal state stays published.
             if (-not $ownerGone -and -not $worker.Fatal) { try { Publish-TvSnapshot $Root (New-TvSnapshot -State stopped) } catch {} }
+            # A clean end leaves no picture of what played.
+            if (-not $ownerGone) { Remove-TvCovers $Root }
         }
         if ($owned) { $mutex.ReleaseMutex() }
         $mutex.Dispose()
@@ -536,13 +580,14 @@ function Invoke-TvCommand {
             }
             'Stop' {
                 if (-not (Stop-TvWorker $DataRoot)) { throw 'The TV worker is busy. Try Stop again.' }
+                Remove-TvCovers $DataRoot
                 if (Test-TvPaired $DataRoot) { Publish-TvSnapshot $DataRoot (New-TvSnapshot -State stopped) }
                 else { Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired) }
                 if (-not $Quiet) { Write-Output 'Stopped.' }
             }
             'Forget' {
                 if (-not (Stop-TvWorker $DataRoot)) { throw 'The TV worker is busy. Try Forget again.' }
-                foreach ($name in @('pairing.dpapi', 'tv.request', 'launch.id', 'events.log', 'events.old.log')) { $null = Remove-TvFile $DataRoot $name }
+                foreach ($name in @('pairing.dpapi', 'tv.request', 'launch.id', 'events.log', 'events.old.log', 'tv.cover1.jpg', 'tv.cover2.jpg')) { $null = Remove-TvFile $DataRoot $name }
                 Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired)
                 if (-not $Quiet) { Write-Output 'The TV pairing and local TV data were removed. You can also remove Parallax under Linked devices in the TV''s YouTube settings.' }
             }

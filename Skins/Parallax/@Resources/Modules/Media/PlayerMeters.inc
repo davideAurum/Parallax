@@ -230,5 +230,9 @@ Text=-- / --
 Group=MediaDynamic
 UpdateDivider=-1
 
+; The card's TV view (TvPlayerMeters.inc), above the cover mask, below the transport.
+[MediaTvMetersInclude]
+@IncludeTvMeters=#@#Modules\Media\TvPlayerMeters.inc
+
 [MediaTransportInclude]
 @Include17=#@#Modules\Media\TransportIcons.inc

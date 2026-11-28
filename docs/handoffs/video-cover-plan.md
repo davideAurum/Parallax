@@ -297,7 +297,8 @@ pictures. Untried: pause, a change of video, a video without frames, one column.
 over 0.4 s (two image meters; the script runs every tick and redraws only while
 fading). It needs the fast tick, so with Title animation off the picture just
 changes. In the developer copy 27 distinct pictures were seen in 6 s of looks, in
-bursts about a second apart. Load not measured; the user has not judged it.
+bursts about a second apart. Load not measured. The user then asked for it to be
+faster: now 0.6 s per frame with a 0.25 s fade (not yet seen).
 
 ### Moving previews
 

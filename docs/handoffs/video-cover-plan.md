@@ -153,6 +153,25 @@ temporary state file.
 | Changes | PiP window and cover each changed in the same 7 of 105 looks (a few seconds, probably text or controls over the picture). |
 | What the user saw on the cover | **The movie.** Windows displays it in the thumbnail although programs read it as black. |
 
+### Stage 2 inside Rainmeter, developer copy
+
+The copy was synced with `MediaVideoCover=1` added to its `User/Media.inc`.
+Media wrote `1|4|4|168|10|25,25,25,255` by itself, the same place measured by hand
+earlier. A 5-minute worker run read that file:
+
+| Case | Result |
+| --- | --- |
+| PiP opened (4 min 26 s in) | The video appeared at Media's place. |
+| Spectrum drawer closed and reopened (panel 391, 186, 391 px high) | Stayed on the cover. |
+| Panel dragged for about 6 s | Back on the cover once it stopped. While moving, 9 of 68 samples read off the cover (the worker looks 10 times a second, and the two windows were read one after the other). |
+| Window order | Never behind the panel. |
+| Stop | Exit 0. |
+
+The user has not said how the drag looked. A change that moves the cover within
+the panel (spectrum above, one column) and a scaled display are untested. After
+this run the zoom choice was synced, and Media wrote the seven-field state with
+zoom 0.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

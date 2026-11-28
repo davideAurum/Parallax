@@ -4,7 +4,7 @@
 -- it) and the worker's one-word cast state. No network, name, address, id or
 -- title; every text shown is one of the fixed strings below. Turn on, Turn off,
 -- Start and Forget run the TV worker hidden, once per click, through the TV
--- row's command host (MeasureTvControl).
+-- row's command host (MeasureTvControl); the two rows share its busy state.
 
 local HOST = 'MeasureTvControl'
 local CLOCK_SLACK = 5
@@ -102,7 +102,11 @@ end
 local function run(command, message)
     if not COMMANDS[command] or not SKIN:GetMeasure(HOST) then return false end
     local now = os.time()
-    if busyUntil and now < busyUntil then
+    -- One host for both rows: the TV row's measure value is when its command
+    -- stops counting as running (TvConnections.lua Update).
+    local tvRow = SKIN:GetMeasure('MeasureTvConnections')
+    local tvBusy = tvRow and tonumber(tvRow:GetValue()) or 0
+    if (busyUntil and now < busyUntil) or now < tvBusy then
         note = 'The last command is still running.'
         Render()
         return false
@@ -111,6 +115,8 @@ local function run(command, message)
     SKIN:Bang('!UpdateMeasure', HOST)
     SKIN:Bang('!CommandMeasure', HOST, 'Run')
     busyUntil, note = now + BUSY_SECONDS, message
+    -- And this row's busy time, for the TV row to read.
+    SKIN:Bang('!SetVariable', 'CastCommandBusyUntil', tostring(busyUntil))
     Render()
     return true
 end
@@ -138,6 +144,7 @@ function Forget()
 end
 
 function CommandFinished()
+    if busyUntil then SKIN:Bang('!SetVariable', 'CastCommandBusyUntil', '0') end
     busyUntil, note = nil, nil
     Render()
     return true

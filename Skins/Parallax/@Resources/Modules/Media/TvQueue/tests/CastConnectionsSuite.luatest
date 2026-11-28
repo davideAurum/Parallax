@@ -22,9 +22,13 @@ function Suite.run(sourcePath)
     local function status(state, valid) return 'PARALLAX_TV_CASTSTATE_V1|' .. state .. '|' .. valid .. '\n' end
     local function fixture(files, options)
         options = options or {}
-        local f = { files = files or {}, text = {}, color = {}, shown = {}, runs = 0, params = {}, time = 100000 }
+        local f = { files = files or {}, text = {}, color = {}, shown = {}, runs = 0, params = {}, time = 100000, tvBusy = 0, castBusy = '0' }
         local skin = {}
-        function skin:GetMeasure(name) equal(name, 'MeasureTvControl', 'only the command host is looked up'); return {} end
+        function skin:GetMeasure(name)
+            -- The command host, and the TV row's measure (its busy time).
+            if name == 'MeasureTvConnections' then return { GetValue = function() return f.tvBusy end } end
+            equal(name, 'MeasureTvControl', 'only the command host and the TV row are looked up'); return {}
+        end
         function skin:Bang(bang, ...)
             local a = { ... }
             if bang == '!SetOption' then
@@ -44,6 +48,7 @@ function Suite.run(sourcePath)
             elseif bang == '!UpdateMeasure' then equal(a[1], 'MeasureTvControl')
             elseif bang == '!CommandMeasure' then check(a[1] == 'MeasureTvControl' and a[2] == 'Run', 'only the host runs'); f.runs = f.runs + 1
             elseif bang == '!UpdateMeterGroup' then equal(a[1], 'CastConnectionsData')
+            elseif bang == '!SetVariable' then equal(a[1], 'CastCommandBusyUntil', 'only the shared busy time'); f.castBusy = a[2]
             elseif bang == '!Redraw' then
             else error('unexpected bang ' .. tostring(bang)) end
         end
@@ -123,6 +128,20 @@ function Suite.run(sourcePath)
         equal(g.text.MeterCastForget, 'Forget', 'the question times out')
         local h = fixture({})
         equal(h.env.Forget(), false, 'nothing stored: Forget does nothing'); equal(h.runs, 0)
+    end)
+    scenario('one host, shared with the TV row', function()
+        local f = fixture({})
+        f.tvBusy = 100010
+        equal(f.env.Switch(), false, 'a TV command still running: the click is refused, not dropped silently')
+        equal(f.runs, 0); equal(f.text.MeterCastDetail, 'The last command is still running.')
+        f.tvBusy = 0
+        check(f.env.Switch(), 'the TV row done: it runs')
+        equal(f.castBusy, '100020', 'and publishes its busy time for the TV row')
+        f.env.CommandFinished()
+        equal(f.castBusy, '0', 'its own finish clears it')
+        f.castBusy = 'untouched'
+        f.env.CommandFinished()
+        equal(f.castBusy, 'untouched', "a finish when this row ran nothing (the TV row's) changes nothing here")
     end)
     return passed, cases
 end

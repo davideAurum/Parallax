@@ -17,6 +17,8 @@ param(
     # Start/Pair: also keep the redacted events.log (names, numbers, no ids).
     [switch]$Diagnostics,
     [switch]$NoStart,
+    # Run only: replace a running worker from older code (Resume after an update).
+    [switch]$Takeover,
     [switch]$Quiet,
     [ValidatePattern('\A(?:[a-f0-9]{32})?\z')][string]$LaunchId = '',
     [string]$DataRoot = '',
@@ -131,7 +133,7 @@ function Connect-TvScreen {
                 return [pscustomobject]@{ Session = $null; Events = @(); Kind = $kind; Status = $token.Status }
             }
             try { $Pairing.LoungeToken = ConvertFrom-TvTokenAnswer $token.Text } catch { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'pair_again'; Status = 200 } }
-            if ($Cast) { Save-TvCastKey $Root $Pairing } else { Save-TvPairing $Root $Pairing }
+            if ($Cast) { $null = Save-TvCastKeyGuarded $Root $Pairing } else { Save-TvPairing $Root $Pairing }
             continue
         }
         if ($answer.Status -ne 200) {
@@ -362,6 +364,24 @@ function Publish-TvCastSnapshot {
     $Worker.Player.Changed = $false
 }
 
+function Save-TvCastKeyGuarded {
+    # Saves the cast key only while casts are on, checked under the control lock
+    # that CastOff, CastForget and Forget hold while they remove it: once Forget
+    # has run, no key is written again. Returns whether it saved.
+    param([string]$Root, [object]$Key)
+    $control = New-TvControlMutex $Root
+    $owned = $false
+    try {
+        $owned = Wait-TvMutex $control 2000
+        if (-not $owned -or -not (Test-TvCastIntent $Root)) { return $false }
+        Save-TvCastKey $Root $Key
+        return $true
+    } finally {
+        if ($owned) { $control.ReleaseMutex() }
+        $control.Dispose()
+    }
+}
+
 function Get-TvCastWait { param([int[]]$Steps, [int]$Failures); return [long]$Steps[[Math]::Min([Math]::Max($Failures, 1), $Steps.Count) - 1] * 1000 }
 
 function Stop-TvCastFollow {
@@ -405,8 +425,9 @@ function Set-TvCastDevices {
         $cast.DiscoverFailures = [Math]::Min($cast.DiscoverFailures + 1, 50)
         $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff $cast.DiscoverFailures)
     } else {
-        $cast.DiscoverFailures = 0
-        $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff 1)
+        # Reset only by a channel that opens (Step-TvCast): a device found but
+        # refusing keeps the wait growing.
+        $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff ([Math]::Max($cast.DiscoverFailures, 1)))
     }
     $cast.RediscoverAtMs = $now + $script:CastRediscoverMs
     Write-TvWorkerLog $Worker ('cast discovery: devices=' + @($Found).Count + ' kept=' + $cast.Devices.Count)
@@ -446,13 +467,12 @@ function Receive-TvCastMessage {
         # The TV's own app answers with the screen paired by code: not a cast.
         $cast.IsTvApp = ($null -ne $Worker.Pairing -and $screen -ceq $Worker.Pairing.ScreenId)
         if ($cast.IsTvApp) { Write-TvWorkerLog $Worker 'cast key: same screen as the TV pairing, left to it'; return }
-        # Forget may have just run: never store a key the user removed.
-        if (-not (Test-TvCastIntent $Worker.Root)) { return }
         if ($null -eq $cast.Key) { $cast.Key = Read-TvCastKey $Worker.Root }
         $same = $null -ne $cast.Key -and $cast.Key.ScreenId -ceq $screen
         if (-not $same) {
             $cast.Key = New-TvCastKey -ScreenId $screen
-            Save-TvCastKey $Worker.Root $cast.Key
+            # Never stored once Forget ran (the switch is checked under its lock).
+            if (-not (Save-TvCastKeyGuarded $Worker.Root $cast.Key)) { $cast.Key = $null; return }
         }
         Write-TvWorkerLog $Worker ('cast key: answered, same as stored=' + $same.ToString().ToLowerInvariant())
     }
@@ -497,12 +517,17 @@ function Step-TvCast {
                 $entry.Link = Open-CastLink $entry.Device.Address $entry.Device.Port
                 Send-CastJson $entry.Link 'receiver-0' 'urn:x-cast:com.google.cast.receiver' @{ type = 'GET_STATUS' }
                 $entry.AskedAt = Get-TvUnixMs
+                $cast.DiscoverFailures = 0
                 Write-TvWorkerLog $Worker 'cast channel: open'
             } catch {
                 $entry.Link = $null
                 $entry.Failures++
                 Write-TvWorkerLog $Worker ('cast channel: failed, tries=' + $entry.Failures)
-                if ($entry.Failures -ge 3) { $null = $cast.Devices.Remove($entry); $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff 1) }
+                if ($entry.Failures -ge 3) {
+                    $null = $cast.Devices.Remove($entry)
+                    $cast.DiscoverFailures = [Math]::Min($cast.DiscoverFailures + 1, 50)
+                    $cast.NextDiscoverMs = $now + (Get-TvCastWait $script:CastDiscoverBackoff $cast.DiscoverFailures)
+                }
                 else { $entry.NextTryMs = $now + (Get-TvCastWait $script:CastLinkBackoff $entry.Failures) }
                 continue
             }
@@ -563,8 +588,14 @@ function Publish-TvCastState {
     # least every minute while the worker runs.
     param([object]$Worker, [long]$NowMs)
     $cast = $Worker.Cast
+    if ($cast.Status -ceq 'off') {
+        # Off writes nothing: a stale state is removed once, so nothing
+        # cast-related reappears after Forget.
+        if ($cast.StatusPublished -cne 'off') { try { $null = Remove-TvFile $Worker.Root 'cast.status' } catch {}; $cast.StatusPublished = 'off' }
+        return
+    }
     if ($cast.Status -ceq $cast.StatusPublished -and $NowMs - $cast.StatusAt -lt $script:CastStatusMs) { return }
-    $valid = if ($cast.Status -ceq 'off') { 0L } else { [long][Math]::Floor($NowMs / 1000) + $script:ValidSeconds }
+    $valid = [long][Math]::Floor($NowMs / 1000) + $script:ValidSeconds
     try { Publish-TvCastStatus $Worker.Root $cast.Status $valid } catch { return }
     $cast.StatusPublished = $cast.Status
     $cast.StatusAt = $NowMs
@@ -591,7 +622,7 @@ function Invoke-TvCastAction {
         Write-TvWorkerLog $Worker ('cast key: token http=' + $token.Status + ' usable=' + $(if ($value) { 'yes' } else { 'no' }))
         if (-not $value) { return $(if ($token.Status -eq 0) { 'not_connected' } else { 'failed' }) }
         $cast.Key.LoungeToken = $value
-        if (Test-TvCastIntent $Worker.Root) { Save-TvCastKey $Worker.Root $cast.Key }
+        if (-not (Save-TvCastKeyGuarded $Worker.Root $cast.Key)) { $cast.Key = $null; return 'failed' }
     }
     $connected = Connect-TvScreen $Worker.Root $cast.Key -Cast
     if ($null -eq $connected.Session) {
@@ -766,7 +797,7 @@ function Step-TvWorker {
 
 function Invoke-TvRun {
     # The worker. -UntilMs is for tests: it ends the run like Stop does.
-    param([string]$Root, [string]$Launch = '', [string]$Lease = '', [switch]$WithDiagnostics, [long]$UntilMs = 0, [int]$StepMs = 250, [string]$Stamp = '')
+    param([string]$Root, [string]$Launch = '', [string]$Lease = '', [switch]$WithDiagnostics, [long]$UntilMs = 0, [int]$StepMs = 250, [string]$Stamp = '', [switch]$Takeover, [int]$TakeoverMs = 120000)
     # Taken as the run starts: the code this process loaded.
     if (-not $Stamp) { $Stamp = Get-TvCurrentStamp }
     $stamped = $false
@@ -779,7 +810,24 @@ function Invoke-TvRun {
     $worker = $null
     $ownerGone = $false
     try {
-        $controlOwned = Wait-TvMutex $control 10000
+        if ($Takeover) {
+            # After an update: this new worker asks the one from older code to
+            # stop and waits for it itself, so a cut-off Resume can never leave a
+            # stop barrier behind. A user's Stop meanwhile (intent off) stays.
+            Request-TvStop $Root
+            $taken = $false
+            $deadline = (Get-TvUnixMs) + $TakeoverMs
+            while (-not $taken -and (Get-TvUnixMs) -lt $deadline) {
+                $taken = Wait-TvMutex $mutex 500
+                if (-not $taken -and $null -ne $owner -and $owner.HasExited) { break }
+            }
+            if ($taken) { $mutex.ReleaseMutex() }
+            $controlOwned = Wait-TvMutex $control 10000
+            if (Test-TvIntent $Root) { Clear-TvStop $Root }
+            if (-not $taken -or -not $controlOwned) { return }
+        } else {
+            $controlOwned = Wait-TvMutex $control 10000
+        }
         if (-not $controlOwned) { return }
         $owned = Wait-TvMutex $mutex 0
         if (-not $owned) { return }
@@ -834,12 +882,13 @@ function Invoke-TvRun {
 # ------------------------------------------------------------------ lifecycle
 
 function Start-TvBackground {
-    param([string]$Root, [bool]$WithDiagnostics)
+    param([string]$Root, [bool]$WithDiagnostics, [bool]$Takeover = $false)
     $hostPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if ($script:ProviderPath.Contains('"') -or $Root.Contains('"')) { throw 'Unsupported helper path.' }
     $launch = New-TvLaunchId $Root
     $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $script:ProviderPath + '" -Command Run -Quiet -LaunchId ' + $launch + ' -DataRoot "' + $Root + '"'
     if ($WithDiagnostics) { $arguments += ' -Diagnostics' }
+    if ($Takeover) { $arguments += ' -Takeover' }
     # Bound to the Rainmeter that asked for it (none from a shell), and started
     # outside the skin folder so it can never hold the skin open.
     $lease = Get-MediaOwnerLease
@@ -866,24 +915,17 @@ function Get-TvCurrentStamp { return (Get-TvCodeStamp $script:CodeFiles) }
 function Restart-TvOlderWorker {
     # Resume only, caller holds the control lock and has checked the user's
     # intent and stop barrier. A running worker whose stamp differs from the code
-    # on disk (or that has none: it predates stamps) is stopped and started again
-    # from the new code, once per code stamp: if the new worker still does not
-    # show the new stamp, later loads leave it alone. Returns whether it acted.
+    # on disk (or that has none: it predates stamps) is replaced by a new worker
+    # started with -Takeover, which stops the old one and waits for it itself:
+    # Resume returns at once, well inside its host's timeout, and nothing is left
+    # half done if Resume is cut off. Once per code stamp: if the new worker still
+    # does not show the new stamp, later loads leave it alone.
     param([string]$Root)
     $current = Get-TvCurrentStamp
     if ((Get-TvStampFile $Root 'worker.stamp') -ceq $current) { return $false }
     if ((Get-TvStampFile $Root 'upgrade.marker') -ceq $current) { return $false }
     Set-TvStampFile $Root 'upgrade.marker' $current
-    # A stop barrier only for the old worker: the user's intent is untouched.
-    Request-TvStop $Root
-    $ended = $false
-    $mutex = New-TvRunMutex $Root
-    try {
-        if (Wait-TvMutex $mutex 20000) { $mutex.ReleaseMutex(); $ended = $true }
-    } finally { $mutex.Dispose() }
-    Clear-TvStop $Root
-    if (-not $ended) { return $false }
-    Start-TvBackground $Root $false
+    Start-TvBackground $Root $false $true
     return $true
 }
 
@@ -930,7 +972,7 @@ function Invoke-TvCommand {
         # Never keep the skin folder as the working directory.
         [Environment]::CurrentDirectory = $DataRoot
         Set-Location -LiteralPath $DataRoot
-        Invoke-TvRun $DataRoot -Launch $LaunchId -Lease $OwnerLease -WithDiagnostics:$Diagnostics
+        Invoke-TvRun $DataRoot -Launch $LaunchId -Lease $OwnerLease -WithDiagnostics:$Diagnostics -Takeover:$Takeover
         return
     }
     $screen = $null
@@ -1023,12 +1065,12 @@ function Invoke-TvCommand {
                     $deadline = [DateTime]::UtcNow.AddSeconds(6)
                     while ([DateTime]::UtcNow -lt $deadline) {
                         $seen = Read-TvCastStatus $DataRoot
-                        if ($null -ne $seen -and $seen.State -ceq 'off') { break }
+                        if ($null -eq $seen -or $seen.State -ceq 'off') { break }
                         Start-Sleep -Milliseconds 200
                     }
                 }
                 if ($Command -eq 'CastForget') { Remove-TvCastData $DataRoot; if (-not $Quiet) { Write-Output 'Casts are off and the cast key was removed.' } }
-                else { Publish-TvCastStatus $DataRoot off 0; if (-not $Quiet) { Write-Output 'Casts are off.' } }
+                else { $null = Remove-TvFile $DataRoot 'cast.status'; if (-not $Quiet) { Write-Output 'Casts are off.' } }
             }
         }
     } finally {

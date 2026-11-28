@@ -121,7 +121,10 @@ end
 local function run(command, message)
     if not COMMANDS[command] or not SKIN:GetMeasure(HOST) then return false end
     local now = os.time()
-    if busyUntil and now < busyUntil then
+    -- The Casts row runs its commands through the same host (CastConnections.lua);
+    -- it publishes its busy time in a skin variable, read here.
+    local castBusy = tonumber(SKIN:GetVariable('CastCommandBusyUntil', '0')) or 0
+    if (busyUntil and now < busyUntil) or now < castBusy then
         note = 'The last TV command is still running.'
         Render()
         return false
@@ -175,7 +178,9 @@ function Initialize()
     root = folder and folder .. '\\Parallax\\Media\\YouTube\\' or nil
 end
 
+-- The measure's value is when this row's command stops counting as running
+-- (0 when none), so the Casts row can share the host without overlapping it.
 function Update()
     Render()
-    return 0
+    return busyUntil or 0
 end

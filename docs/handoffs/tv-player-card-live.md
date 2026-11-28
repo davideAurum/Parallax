@@ -87,7 +87,8 @@ for that go-ahead.
 20. **Play/pause from Media** (after the go-ahead): the TV pauses, the card shows
     paused within about 5 s; press again and it plays. Previous stays grey.
 21. **This PC still wins.** Play something else on this PC (Spotify, a local
-    video): the card switches to this PC. Stop it: the card returns to the cast.
+    video): the card switches to this PC. Pause it: the card returns to the
+    playing cast. Then close the casting Chrome tab: the card stays on the cast.
 22. **Stop casting** (Chrome's Cast button > Stop): the card leaves the cast within
     about 5 s and follows the normal rules (the TV app if it plays, else this PC);
     the Casts row reads *On*.
@@ -95,6 +96,9 @@ for that go-ahead.
     Next still works (the cast key may differ per cast; it is asked again).
 24. **Spectrum drawer during the cast** (old step 13): it says *Audio is on the
     TV*; record when it changes after a pause on the TV.
+24a. **A cast from a phone** to this TV (casts on, nothing playing here): the
+    card shows it (a followed cast counts as the TV, with or without a casting tab
+    here). Record whether that is wanted.
 25. **TV app with casts on:** play in the TV's own YouTube app (no cast). The card
     shows the TV app with its up next (the TV row), and the Casts row reads *On*
     or *TV app*, never *Following*. Record which.

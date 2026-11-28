@@ -138,7 +138,8 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
 - **Finding the TV.** mDNS (`_googlecast._tcp.local`, one question per private
   IPv4 network, answers collected for 3 s without blocking the worker); again
   after 30 s, 60 s, 120 s, then every 5 min while none is found, and every 15 min
-  when nothing is followed. Only private (10/8, 172.16/12, 192.168/16) and
+  when nothing is followed; a device that is found but keeps refusing makes the
+  wait grow the same way. Only private (10/8, 172.16/12, 192.168/16) and
   link-local (169.254/16) addresses are ever connected to. At most 4 devices.
 - **Which device.** The one whose Cast name equals the TV-code pairing's name, if
   exactly one does; otherwise the single device running YouTube. Two or more
@@ -168,6 +169,9 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
   leave (the route obeyed live in stage 1). A refused key is asked for again from
   the cast app; the command is not resent. `jump` says `queue_changed`, `refresh`
   asks the TV for its media status.
+- **On the card.** A followed cast counts as the TV (`QueueReader.castView`), with or
+  without a casting tab here, so a cast from a phone to this TV shows too; the stale
+  casting tab (YouTube here not itself playing) never wins over it.
 - **Snapshot.** `source=cast`, `upnext=unknown`, no rows; title and channel from the
   TV's media status (oEmbed only when missing), the thumbnail as for the TV app.
   When the cast ends, the snapshot shows the TV session again at once.
@@ -176,7 +180,9 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
   `CastOff` clears it (and stops the worker if no TV is paired by code).
   `CastForget` does the same and removes `cast.intent`, `cast.dpapi` and
   `cast.status`; the TV's `Forget` removes them too. Switched off, the worker
-  closes every Cast channel and drops the key from memory.
+  closes every Cast channel, drops the key from memory and writes no cast state.
+  It saves a key (a new screen id, a token, a renewal) only while the switch is
+  on, checked under the control lock those commands hold while they remove it.
 - **cast.status** (`PARALLAX_TV_CASTSTATE_V1|<state>|<valid_until>`) for Connections:
   `off`, `searching`, `no_device`, `several`, `waiting`, `following`, `tv_app`,
   `no_key`, `error`. Fixed words only.
@@ -185,11 +191,14 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
 
 A worker writes `worker.stamp`, a hash of its four code files, when it starts.
 `Resume` (Media's player loading) compares a running worker's stamp with the files
-on disk; a different stamp, or none (a worker from before stamps), stops that worker
-(a temporary stop barrier, cleared again) and starts one from the new code. It does
-this once per code stamp (`upgrade.marker`), so it never loops, and only when the
-user's switch is on and Stop was not pressed. `Start` leaves a running worker alone.
-A restarted worker runs without `-Diagnostics`.
+on disk; a different stamp, or none (a worker from before stamps), starts a new
+worker with `-Takeover` and returns at once. That worker asks the old one to stop
+(`stop.request`), waits for it (at most 2 min), clears the request when the user's
+switch is still on and then runs; a Stop pressed meanwhile keeps its barrier. So a
+Resume cut off by its host's timeout leaves nothing half done. Once per code stamp
+(`upgrade.marker`), so it never loops, and only when the switch is on and Stop was
+not pressed. `Start` leaves a running worker alone. A restarted worker runs without
+`-Diagnostics`.
 
 ## In Media's drawer
 

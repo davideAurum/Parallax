@@ -1716,13 +1716,16 @@ Turn on**. Works with or without a TV paired by code.
   the single device running YouTube; with two or more it says *Several casts* and
   follows none. A cast whose screen is the one paired by code is the TV's own app
   and is left to the TV row's worker session.
-- **The card follows the TV** (`QueueReader.castView`): during a followed cast a
-  YouTube player here that is not itself playing (the browser does not report its
-  video playing: the casting tab, paused or lagging) does not win over the TV. Any
-  other player, and YouTube really playing here, still wins. A followed cast shows
-  only while a YouTube player is present on this PC, so a cast from a phone or
-  another computer is not shown. When the cast stops, the snapshot leaves the cast
-  at once and the normal rules apply.
+- **The card follows the TV** (`QueueReader.castView`, ruled after grading): a
+  followed cast counts as the TV under the one rule (something playing on this PC
+  wins; else a playing TV or cast shows; nothing playing keeps what was shown last),
+  with or without a casting tab here. So a playing cast beats a paused Spotify, it
+  stays shown after the casting tab is closed, and a cast from a phone to this TV
+  shows too. The casting tab never wins: a YouTube player here that is not itself
+  playing (the browser does not report its video playing: the tab, paused or
+  lagging) counts as nothing. YouTube really playing here, and any other player,
+  are this PC as usual. When the cast stops, the snapshot leaves the cast at once
+  and the normal rules apply.
 - **Controls.** Play/pause and next go to the cast: the worker asks the cast app
   for its screen id once per cast session (the cast key can differ per cast),
   asks YouTube for its token at the first command, binds a Lounge session, sends
@@ -1732,11 +1735,15 @@ Turn on**. Works with or without a TV paired by code.
 - **Privacy.** The cast key (screen id and token) is sealed with DPAPI for this
   Windows account in `cast.dpapi`; no device name, address, screen id, token or
   video id is written to the snapshot, `cast.status` or the diagnostics log.
-  **Forget** on the Casts row removes the switch, the key and the state.
+  **Forget** on the Casts row removes the switch, the key and the state. The worker
+  saves a key only while casts are on, checked under the same lock Forget holds
+  while it removes them, so nothing is written back after Forget.
 - **Update.** A worker already running when Parallax is updated is restarted once,
   hidden, the next time Media's player loads (its code stamp, `worker.stamp`,
-  differs from the files on disk; a worker from before stamps counts as old). The
-  user's Stop is respected and it never loops (`upgrade.marker`).
+  differs from the files on disk; a worker from before stamps counts as old).
+  Resume only starts a new worker with `-Takeover`, which stops the old one and
+  waits for it itself, so a Resume cut off by its host's 15 s timeout leaves no stop
+  barrier behind. The user's Stop is respected and it never loops (`upgrade.marker`).
 
 **Offline checks:** `TvQueue/tests/Test-TvCastCore.ps1` (address rule, mDNS
 parsing, Cast frames, the TLS channel against a stand-in device on 127.0.0.1, the

@@ -52,7 +52,7 @@ try {
     Assert-Check ($cast.State.Connections -eq 0 -and (Snap $root)['state'] -ceq 'not_paired') 'with casts off and no TV paired the worker does nothing and connects nowhere'
     $worker = New-TvWorker $root $null $true
     for ($i = 0; $i -lt 5; $i++) { Step-TvWorker $worker 20 }
-    Assert-Check ($cast.State.Connections -eq 0 -and (CastState $root) -ceq 'off' -and $null -eq (Read-TvCastKey $root)) 'a running worker looks for no cast until the switch is on'
+    Assert-Check ($cast.State.Connections -eq 0 -and (CastState $root) -ceq '' -and $null -eq (Read-TvCastKey $root)) 'a running worker looks for no cast until the switch is on (and writes no cast state)'
 
     # ---------------------------------------------------------- the switch
     Invoke-As 'CastOn' $root
@@ -126,7 +126,7 @@ try {
     Set-TvCastIntent $root $false
     $worker.Cast.CheckAt = 0
     Step-TvWorker $worker 20
-    Assert-Check ((CastState $root) -ceq 'off' -and $worker.Cast.Devices.Count -eq 0 -and $null -eq $worker.Cast.Key -and (Snap $root)['state'] -ceq 'not_paired') 'switched off: channels closed, the key dropped from memory, nothing shown'
+    Assert-Check ((CastState $root) -ceq '' -and $worker.Cast.Devices.Count -eq 0 -and $null -eq $worker.Cast.Key -and (Snap $root)['state'] -ceq 'not_paired') 'switched off: channels closed, the key dropped from memory, nothing shown'
     $connections = $cast.State.Connections
     for ($i = 0; $i -lt 10; $i++) { Step-TvWorker $worker 20 }
     Assert-Check ($cast.State.Connections -eq $connections) 'and nothing reconnects'
@@ -134,6 +134,14 @@ try {
     Invoke-As 'CastForget' $root
     Assert-Check (-not (Test-Path (Join-Path $root 'cast.dpapi')) -and -not (Test-Path (Join-Path $root 'cast.intent')) -and -not (Test-Path (Join-Path $root 'cast.status'))) 'Forget removes the cast key, the switch and the state'
     Assert-Check ((Test-TvStop $root) -and -not (Test-TvIntent $root)) 'with no TV paired, Forget also stops the worker'
+    Assert-Check (-not (Save-TvCastKeyGuarded $root (New-TvCastKey -ScreenId 'SCREEN-SECRET-LATE')) -and -not (Test-Path (Join-Path $root 'cast.dpapi'))) 'a key arriving after Forget (a late answer or token renewal) is never stored'
+    $holder = [PowerShell]::Create()
+    $null = $holder.AddScript({ param($Name) $m = [Threading.Mutex]::new($false, $Name); $null = $m.WaitOne(); Start-Sleep -Milliseconds 3000; $m.ReleaseMutex(); $m.Dispose() }).AddArgument((Get-TvMutexName $root) + '.Control')
+    $held = $holder.BeginInvoke(); Start-Sleep -Milliseconds 300
+    Set-TvCastIntent $root $true
+    Assert-Check (-not (Save-TvCastKeyGuarded $root (New-TvCastKey -ScreenId 'SCREEN-SECRET-LATE'))) 'while Forget holds the control lock no key is saved'
+    $null = $held.AsyncWaitHandle.WaitOne(5000); $holder.Dispose()
+    Remove-TvCastData $root
     $types = @($cast.State.Seen | ForEach-Object { $_.Type } | Sort-Object -Unique)
     Assert-Check (@($types | Where-Object { $_ -cnotin @('CONNECT', 'GET_STATUS', 'PING', 'PONG', 'getMdxSessionStatus') }).Count -eq 0) ('the device only ever got CONNECT, GET_STATUS, PING, PONG and getMdxSessionStatus: ' + ($types -join ','))
     $text = [IO.File]::ReadAllText((Join-Path $root 'tv.snapshot')) + [IO.File]::ReadAllText((Join-Path $root 'events.log'))
@@ -149,6 +157,20 @@ try {
     $worker.Cast.NextDiscoverMs = 0
     Step-TvWorker $worker 20; Step-TvWorker $worker 20
     Assert-Check ($worker.Cast.NextDiscoverMs - (Get-TvUnixMs) -gt 55000) 'and longer each time'
+    # A device found but refusing every connection: the wait keeps growing too.
+    $cast.State.Refuse = $true
+    Set-CastForTest @($cast.Device)
+    $worker.Cast.NextDiscoverMs = 0
+    foreach ($round in 1..2) {
+        Step-Until $worker { $worker.Cast.Devices.Count -ge 1 } -What 'the refusing device found'
+        foreach ($entry in @($worker.Cast.Devices)) { $entry.NextTryMs = 0 }
+        Step-Until $worker { foreach ($entry in @($worker.Cast.Devices)) { $entry.NextTryMs = 0 }; $worker.Cast.Devices.Count -eq 0 } -What 'the refusing device dropped'
+        $wait = $worker.Cast.NextDiscoverMs - (Get-TvUnixMs)
+        if ($round -eq 1) { $first = $wait } else { Assert-Check ($wait -gt $first + 20000) 'a device that keeps refusing is looked for less and less often' }
+        $worker.Cast.NextDiscoverMs = 0
+    }
+    $cast.State.Refuse = $false
+    Reset-TvCast $worker
 
     # ---------------------------------------------------------- two devices casting YouTube
     $cast2 = Start-TvCastStandIn

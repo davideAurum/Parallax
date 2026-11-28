@@ -84,7 +84,10 @@ without a TV paired by code.
   the second runs `CastForget`: casts off, the cast key, the switch and the state
   removed. The TV row's Forget removes them too.
 - All three run through the TV row's dormant `MeasureTvControl`, one fixed command
-  line per click, so the panel's launch lines and plugin count are unchanged.
+  line per click, so the panel's launch lines and plugin count are unchanged. The
+  two rows share its busy state: the TV row's measure value and the
+  `CastCommandBusyUntil` variable say until when a command counts as running, and
+  a click on either row meanwhile says *The last command is still running.*
 
 States: `Off`, `Looking`, `No TV found`, `On` (ready for a cast), `Following`,
 `Several casts` (more than one TV plays YouTube; none is followed), `TV app` (the

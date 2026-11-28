@@ -116,7 +116,7 @@ Write-TestFile (Join-Path $parallax '@Resources\Modules\Media\ProviderControlFix
 foreach ($entryFile in Get-ChildItem -LiteralPath $parallax -Recurse -File | Where-Object { $_.Extension -in @('.ini', '.inc') }) {
     $text = [IO.File]::ReadAllText($entryFile.FullName)
     $updated = $text
-    foreach ($name in @('MeasureMediaSourceResume', 'MeasureMediaQueueResume', 'MeasureQueueProviderControl')) {
+    foreach ($name in @('MeasureMediaSourceResume', 'MeasureMediaQueueResume', 'MeasureMediaTvResume', 'MeasureQueueProviderControl')) {
         $updated = [regex]::Replace($updated, '(?ms)^\[' + $name + '\]\r?\n.*?(?=^\[|\z)', "[$name]`nMeasure=Script`nScriptFile=#@#Modules\Media\ProviderControlFixture.lua`nUpdateDivider=-1`n`n")
     }
     # The queue reader reads only a file inside this run root (absent: no queue).

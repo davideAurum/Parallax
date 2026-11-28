@@ -188,7 +188,7 @@ function Install-RunCommandFixtures([string]$CaseRoot) {
     # Lifecycle.inc's resume hosts are inert, but are replaced too so the
     # fixture guard below can keep rejecting every Plugin= line.
     $names=@('MeasureMediaSourceControl','MeasureMediaQueueControl','MeasureQueueProviderControl',
-        'MeasureMediaSourceResume','MeasureMediaQueueResume','MeasureVisualizerSettingsInput')
+        'MeasureMediaSourceResume','MeasureMediaQueueResume','MeasureMediaTvResume','MeasureVisualizerSettingsInput')
     foreach ($entryPath in Get-ChildItem -LiteralPath $CaseRoot -Recurse -File | Where-Object { $_.Extension -in @('.ini','.inc') }) {
         $entry=[IO.File]::ReadAllText($entryPath.FullName)
         $changed=$false

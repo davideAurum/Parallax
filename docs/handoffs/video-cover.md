@@ -8,12 +8,14 @@ not the video. Cropping to the video is unsolved, and the cover would show other
 pages when the tab changes. Casts to a TV are out of scope (the picture exists
 only on the TV).
 
-**Recommended instead:** for video players, show the whole 16:9 thumbnail in the
-square cover (bars above and below) instead of cutting off its sides. Not built.
+**Done instead:** the square cover now shows the whole 16:9 thumbnail
+([Media](../modules/Media.md#whole-cover-2026-11-27)).
 
-**One lead worth another short trial if a moving picture matters:** mirror
-Chrome's picture-in-picture (PiP) window. It holds only the video, so there is
-nothing to crop or follow. Not tried.
+**Update, same day: picture-in-picture (PiP) works.** Mirroring Chrome's PiP
+window has nothing to crop or follow, and it passed every case tried
+([below](#chrome-picture-in-picture-window)). This changes the verdict for a
+*PiP* mirror to **worth building, if the user will open PiP**; the browser-window
+mirror stays a no-go.
 
 ## Actually tried
 
@@ -38,6 +40,23 @@ cannot tell video from other movement on the page, and no image was saved.
 Chromium's own documentation led us to expect a freeze when covered (see below).
 It did not happen here. Why is unknown, so another Chrome version or setting
 could behave differently.
+
+### Chrome picture-in-picture window
+
+Shown whole (letterboxed) in the same 300 px square. One run.
+
+| Case | Result |
+| --- | --- |
+| As opened (284x160) | Updating (22/22). |
+| Main browser window minimized | Updating (35/38). |
+| PiP window covered | Updating (38/38). |
+| PiP window pushed off screen, a 4 px sliver left | Updating (30/30). |
+| PiP resized to 426x240 | Updating (15/15) after the crop was applied again. |
+| Last 30 s, user free to switch tabs | Updating (111/111). Whether a tab was switched was not recorded. |
+
+At its opening size the PiP picture is slightly smaller than the square, so it is
+scaled up a little. `dwm.exe` read 21.8% of one core and 3.2% GPU with it, with
+no baseline taken in that run.
 
 ### Our own animated test window
 
@@ -115,7 +134,8 @@ so a "sharper" thumbnail would change nothing visible.
 
 ## Unverified
 
-The PiP window; the thumbnail inside a Rainmeter plugin or on a real skin window;
+PiP in other browsers or with a non-English Chrome (it is found by its window
+title); the thumbnail inside a Rainmeter plugin or on a real skin window;
 what the preview looked like to the eye; Edge and Firefox; video fullscreen; a
 locked or sleeping screen; DRM video (a black picture is likely); load on battery
 and whether it wakes this laptop's discrete GPU.
@@ -123,6 +143,5 @@ and whether it wakes this laptop's discrete GPU.
 ## Trial code
 
 [`tools/trials/video-cover/`](../../tools/trials/video-cover/). `Run-Trial.ps1`
-modes `synthetic`, `browser`, `cover` and `pip` (`pip` never run) each open
-windows; `Test-ExportProbe.ps1` opens none. No images are saved and no window
+modes `synthetic`, `browser`, `cover` and `pip` each open windows; `Test-ExportProbe.ps1` opens none. No images are saved and no window
 titles are printed. Not part of any package or release.

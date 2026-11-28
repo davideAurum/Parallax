@@ -260,6 +260,26 @@ accessibility on). Reading the remembered element again took 0.2 ms. One reading
 only: following scroll, resize, theater, fullscreen and tab switches is untried,
 as are the cost to Chrome of accessibility, Edge and other window sizes.
 
+## Lighter option asked for: animated preview and click to open (2026-11-27)
+
+Investigated, not built. The user asked for a much lighter cover that plays a
+small GIF-like preview and, when clicked, brings up the video where it plays.
+
+**Preview.** Real moving previews need signed links found only in YouTube's pages.
+Still frames from three points in a video are served at fixed, undocumented
+addresses on the thumbnail host (checked by `HEAD` request, nothing downloaded,
+two well-known videos): `i.ytimg.com/vi/<id>/mq1.jpg` .. `mq3.jpg` (320x180;
+`mq1` seen for both), `maxres1..3` (1280x720, missing on one old video), `1..3`
+and `hq1..3` (4:3). Cycling three of them is a slideshow, not motion. The id is in
+the player plugin's `CoverWebAddress`. Built-in measures can fetch and cycle them
+(`WebParser` download, image meter): no plugin, capture or PiP, about 25 KB per
+video, and unaffected by minimizing, other tabs, protection or casting.
+
+**Click.** The player plugin has no command to raise the browser. A one-shot
+script (or our plugin) started by the click could bring the YouTube window
+forward; if YouTube is not the front tab, selecting the tab through UI Automation
+is possible in principle and untried.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

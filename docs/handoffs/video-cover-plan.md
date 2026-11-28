@@ -181,6 +181,27 @@ trailing behind, which looks bad, gives away the second window and suggests an
 inefficient mechanism. The functionality they had in mind is still to be
 clarified.
 
+## Direction chosen: a Rainmeter plugin (2026-11-27)
+
+Asked what they had in mind, the user chose **truly part of Media**. That means a
+plugin that draws the PiP thumbnail on Media's own window, replacing the worker,
+the state file and the following. PiP is still required. Not started.
+
+1. **Tools.** The user installs Visual Studio Build Tools (C++ workload):
+   `winget` id `Microsoft.VisualStudio.BuildTools`. The official Rainmeter plugin
+   SDK's header and library are also needed. Neither is installed or downloaded.
+2. **Prove it first**, in an isolated Rainmeter: a thumbnail registered from
+   inside Rainmeter on a skin window shows, survives repaints, and moves with a
+   drag. Only the trial's own layered window has been tried. Stop if it fails.
+3. **Media.** A measure in `VideoCover1.inc` passes the cover meter's place, the
+   YouTube gate, the zoom choice and the Idle pause to the plugin.
+4. **Behaviour and shipping**, as stages 4 and 5 above, plus 32- and 64-bit DLLs
+   in `packaging/Plugins` and the user's approval to bundle them (`AGENTS.md`).
+
+Known limits to expect: the thumbnail is drawn over the skin's content, so the
+plugin cannot round its corners (zoomed pictures may need to be inset), and the
+skin's transparency and fading have to be matched by hand.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

@@ -76,6 +76,7 @@ user-selected Lucide metadata and playback icons are attributed below.
 | Idle pause — optional, bundled suite component | The hidden `Parallax\Idle` input-idle coordinator (built-in SysInfo `IDLE_TIME`) through `@Resources/Idle/Hook.inc` and `StandDown.lua`; `Modules/Media/CaptureState.inc` (`MediaStandby`) written only by `MediaOptions.lua`. | Only while Global Settings **Idle pause** is 5, 10 or 30 minutes (default Off). Media.ini reloads once into standby (provider cadence, drawer parked) and freezes; input reloads it once back. Setup and Queue freeze in place. Off loads a comment-only include; a standby state saved while the pause is Off is cleared at the next Media.ini load. No coordinator sync 10 s after a standby load, or no beat for 3 minutes, returns to live. See [Idle pause](#idle-pause). |
 | Update check — optional, bundled suite component | Automatic update check: Rainmeter's built-in WebParser and the bundled `@Resources/Update/Hook1.inc` (`Update.lua`, `Feed.inc`, `State.inc`, `Version.inc`). | Optional bundled suite component, on by default: Global Settings **Updates** > **Auto check** Daily (`UpdateCheck=1`). Off loads the comment-only `Hook0.inc`. About once a day, one request for the release feed on github.com, made by whichever loaded utility finds the check due (60 s after a load, then an hourly `[!Delay]` look); a newer release opens the `Parallax\Update` prompt. No meter, process or plugin; offline and failed checks are recorded quietly and retried after an hour. See [Updates](../UPDATES.md). |
 | Spotify queue — optional | Bundled `QueueProvider.ps1`, `QueueCore.psm1`, `QueueAuth.psm1` and the shared `ProviderOwner.psm1` owner lease; Rainmeter's bundled RunCommand plugin; Windows PowerShell 5.1/.NET; network access; Spotify Developer app public Client ID and user-authorized PKCE sign-in. The [queue setup guide](../../Skins/Parallax/@Resources/Modules/Media/Queue/README.md) records Development Mode prerequisites, including owner Premium and user allowlisting. No client secret. | Start, Stop, Restart and Disconnect use dormant `State=Hide` RunCommand controls with a fixed allowlist and do not overlap. One opt-in worker requests every 30 seconds by default, configurable to 30–150 seconds, subject to backoff/quota pauses. Sign in deliberately retains a visible setup console/browser flow. Passive views read local snapshots on their update. Missing, stopped, expired or failed data produces explicit status and suppresses rows. Since 2026-10-27, clicking a row or **Refresh** runs one short hidden `QueueProvider.ps1 -Command Play`/`Refresh` on a dormant `State=Hide` RunCommand host (`Queue/QueueControlHost.inc` in Media.ini; Queue.ini's existing host); it only hands a request file to the running worker and exits. Since 2026-11-24 a row click writes that file itself and the process is only its fallback. Playing a row needs the optional `user-modify-playback-state` permission, now requested at sign-in; a grant without it keeps reading the queue but rows are not clickable until you sign in again. Spotify's skip and start endpoints act on the account's active device and need Premium. A click on a later row also reads what is playing and, once per album or playlist, its song addresses, kept in memory only. Since 2026-11-19 each read also fetches the shown items' covers (Spotify's smallest image, 64 px for albums) once from Spotify's image CDN only (`*.scdn.co`, `*.spotifycdn.com`), over HTTPS, without the token, at most 256 KB and 5 s each, into `covers\` beside the snapshot (current-user ACL, pruned to 120 files, deleted on Disconnect); a failed URL waits 5 minutes. Since 2026-11-24 the snapshot (`PARALLAX_QUEUE_V5`) also names the track its rows come after, and the drawer [follows the player](#queue-follows-the-player-2026-11-24): a track change asks the running worker for one extra read (at most three), by a request file the reader writes itself, with no process. The [Playlists view](#playlists-view-2026-11-24) needs a sign-in that includes `playlist-read-private` (and `playlist-read-collaborative` for collaborative ones); without it the view says **Sign in again** and the queue is unaffected. It reads the list only when opened or refreshed. |
+| YouTube on the TV (TV queue) — optional, experimental (2026-11-27) | Bundled `TvQueue/TvProvider.ps1`, `TvLounge.psm1`, `TvStore.psm1` and the shared `ProviderOwner.psm1` owner lease; Windows PowerShell 5.1 and built-in .NET (DPAPI for the pairing); network access to `www.youtube.com` (YouTube's **unofficial, undocumented** Lounge remote API, and public oEmbed for titles); a TV whose YouTube app offers **Link with TV code**. No account sign-in, key, plugin, download or third-party code (written from protocol facts; nothing from GPL projects). Data only in `%LOCALAPPDATA%\Parallax\Media\YouTube` (current-user ACL). | Nothing runs until you pair (a visible console) or press Start. One long-lived opt-in worker holds one long poll to YouTube for the TV's events and sends commands on that same session; it steps every 250 ms locally (requests, Stop), launches no process to poll, backs off 5–300 s after failures and rejoins at least 10 s after the TV leaves. Titles: one oEmbed lookup per shown video, cached in memory only. The drawer reads `tv.snapshot` on its existing update; it shows the TV only while nothing plays on this PC. A row click writes `tv.request` (no process). If YouTube changes the API, the worker shows `error` and the drawer stays as it was. Loading the player (`Media.ini`) resumes a worker you started and did not stop, through one inert hidden host, `MeasureMediaTvResume`. Pair, Start, Stop and Forget are on the [Connections](../CONNECTIONS.md#youtube-on-the-tv) panel's TV row. See [YouTube on the TV](#youtube-on-the-tv-tv-queue-2026-11-27). |
 
 Both provider helpers require an explicit initial Start (or successful queue sign-in).
 They save private enabled intent and can resume once when their Media view loads
@@ -1590,6 +1591,58 @@ invented reset. The queue guide documents safe recovery. Development Mode needs
 owner Premium and allowlisting, and shares developer quota.
 Sources: [quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes),
 [rate limits](https://developer.spotify.com/documentation/web-api/concepts/rate-limits).
+
+## YouTube on the TV (TV queue, 2026-11-27)
+
+Experimental. With YouTube playing in the **TV's own YouTube app** and nothing
+playing on this PC, the queue drawer lists the TV's up next and a row click makes
+the TV jump there. Goal `youtube-playback`, stage 2; the setup, data and formats
+are in the [TV queue README](../../Skins/Parallax/@Resources/Modules/Media/TvQueue/README.md),
+the trial evidence in [the TV link write-up](../handoffs/youtube-tv-link.md).
+
+- **Pairing.** On the TV: YouTube > Settings > **Link with TV code**. Then
+  **Pair** on the Connections panel (or `TvProvider.ps1 -Command Pair` in Windows
+  PowerShell), type the code; the worker starts. The TV's name, screen id and token are sealed with DPAPI for this
+  Windows account. Forget removes them; the TV's own Linked devices list can also
+  remove Parallax.
+- **This PC wins.** While Media shows something playing, the drawer is as before.
+  YouTube playing here (including a Chrome tab casting) says *YouTube up next is not
+  available yet*. A cast to the TV is a different screen and gives no up next
+  (stage 3 adds what a cast can show).
+- **Rows.** Up to 20, from the TV's id list, titles from public oEmbed (an unknown
+  title says *Title unavailable*). The note says *On the TV*. A list of only the
+  current video is *Up next not known yet*, never an empty queue; the last listed
+  video says *Nothing listed after this video*. No Mix or playlist label: the list
+  id does not tell them apart (live gate, 2026-11-27). No Playlists tab for YouTube.
+- **Clicks.** A row click or Refresh writes one request file; the worker sends
+  `setPlaylist` (video, its index, the list id) or `getNowPlaying` once, on the
+  session it listens on. Pause, play and next exist in the worker but have no
+  buttons yet (stage 3).
+- **Resume.** Loading the player (`Media.ini`, not Setup or Queue) starts the
+  worker again, once and hidden, when you started it before, did not stop it and a
+  TV is paired.
+- **States.** `not_paired`, `connecting`, `ready`, `no_screen` (TV app closed or TV
+  off), `offline`, `pair_again`, `error`, `stopped`. Only `ready` with something
+  loaded reaches the drawer.
+
+**Live gate (2026-11-27, one TV, the user and the main session):** pause, play,
+next and a jump to the third listed row were each obeyed and reported on the
+listening session; the list kept its order after the jump; a pause from the TV
+remote arrived with no command sent. The list was a Mix whose id the `RD` prefix
+rule reads as a playlist.
+
+**Offline checks:** `TvQueue/tests/Test-TvCore.ps1` (framing, merge, up next, DPAPI,
+snapshot, requests, HTTP against a 127.0.0.1 stand-in), `Test-TvWorker.ps1` (the
+worker step by step against the stand-in) and `Test-TvLua.ps1` (the drawer,
+Connections' TV controller and the resume, in an isolated Rainmeter). The existing
+queue-reader, Queue view, lifecycle, never-started and transport suites pass
+unchanged.
+
+**Unverified:** the drawer on the live desktop with the real TV (only synthetic
+snapshots so far), how long a pairing lasts, recovery after sleep, other TVs and
+app versions, private videos' titles, the resume on a live Media load (only its
+logic and the host's declaration are tested), and the Connections row's buttons
+and appearance on a live desktop.
 
 ## Validation report
 

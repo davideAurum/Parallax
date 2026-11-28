@@ -17,6 +17,10 @@ Still unverified: from alpha.17, the sliding gradient with a real cover, a track
 
 Nothing yet.
 
+## On a goal branch, not on main
+
+- **YouTube on the TV** (goal `youtube-playback`, stage 2, branch `feat/tv-queue`): Media's queue drawer lists the up next of YouTube in the TV's own app while nothing plays on this PC, and a row click makes the TV jump there. Experimental, on YouTube's unofficial remote API ([Media](modules/Media.md#youtube-on-the-tv-tv-queue-2026-11-27)). Loading Media's player resumes a worker started earlier and not stopped. Pair, Start, Stop and Forget are on the Connections panel's new TV row ([Connections](CONNECTIONS.md#youtube-on-the-tv)). Checked: a live gate on one TV (pause, play, next, a row jump) and offline suites; the drawer itself only with synthetic snapshots.
+
 ## Open: before 0.2.0-beta.1
 
 Re-scoped on 2026-10-28: features are frozen, the customization items moved to after 1.0, and the soak, the `IO.ini` gate and the full sweep moved to the RC. Details and each item's "done when" are in [ROADMAP.md Stage 2](ROADMAP.md#stage-2-before-beta1-010-alphan). Where and how to announce the beta is in [LAUNCH.md](LAUNCH.md). Two are ticked.

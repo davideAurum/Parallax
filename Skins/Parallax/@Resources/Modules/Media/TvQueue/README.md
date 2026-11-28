@@ -1,8 +1,6 @@
 # Optional TV queue (YouTube on the TV)
 
-Work in progress (goal `youtube-playback`, stage 2). Not wired into any skin
-yet: nothing here runs unless started by hand, and nothing touches the network
-until a TV is paired or the worker is started.
+Goal `youtube-playback`, stage 2. Media's drawer reads the snapshot (`QueueReader.lua`) and Connections has the TV row; nothing touches the network until a TV is paired or the worker is started.
 
 Media's queue drawer is to show the up next of YouTube playing in the **TV's own
 app**, Mixes included. The TV is reached through YouTube's unofficial Lounge
@@ -74,8 +72,8 @@ ASCII lines, `key=value`, in this order: `state`, `observed`, `valid_until`,
   `unknown`. The position is `position_ms` at `position_at_ms` (unix ms);
   a reader advances it itself while playing.
 - `upnext`: `known` (rows follow), `unknown` (not known yet), `end` (nothing listed
-  after the current video), `none` (nothing loaded). `list`: `mix`, `playlist`,
-  `none`. `total`: entries after the current one.
+  after the current video), `none` (nothing loaded). `list`: `list` when the TV names the list it plays from, else
+  `none`. It never says Mix or playlist: the list id does not tell them apart (a Mix in the live gate had an id the `RD` prefix rule reads as a playlist). `total`: entries after the current one.
 - `notice`: outcome of the last request, shown once: `sent` (YouTube accepted it,
   which is not proof the TV obeyed), `failed`, `queue_changed`, `not_connected`.
 - Titles are UTF-8 as hex. An empty title is not known (yet).
@@ -115,8 +113,28 @@ A worker started from Rainmeter exits with it (`ProviderOwner.psm1`). It never
 launches a process to poll.
 
 A jump sends `setPlaylist` with the clicked video, its index in the TV's list,
-and the list id when known (a Mix's id), otherwise the id list itself. Whether the
-TV keeps the Mix going after such a jump is part of the live gate.
+and the list id when known, otherwise the id list itself. In the live gate (2026-11-27, one TV, a Mix) the TV obeyed and the list kept its order after the jump.
+
+## In Media's drawer
+
+`Queue\QueueReader.lua` reads `tv.snapshot` in Media.ini's drawer only
+(`TvQueue=1` in `Common.inc`; Setup and the standalone Queue never do):
+
+- **This PC wins.** While Media's shown state is playing, the drawer is as before
+  (Spotify's queue). YouTube playing on this PC (a player name containing YouTube,
+  which also covers a Chrome tab casting to the TV) shows one line, *YouTube up next
+  is not available yet*.
+- With nothing playing here and a ready, unexpired TV snapshot with something
+  loaded, the rows are the TV's up next. The note says *On the TV* (or *TV 1-5 of
+  N* while scrolling); untitled rows say *Title unavailable*. A list not known yet,
+  and the last listed video, are one line each. Any other TV state leaves the drawer
+  as it was.
+- No Mix or playlist label: the list id does not tell them apart.
+- No Playlists tab for YouTube (until the playlists stage).
+- A row click writes `tv.request` (`jump`, the row's place and the snapshot's
+  observed time); the row says *Starting* until new rows or a notice arrive. The
+  Refresh icon writes `refresh`. The worker sends the command; the reader never
+  launches anything.
 
 ## Tests
 
@@ -125,6 +143,7 @@ From this folder, with Windows PowerShell 5.1 as a normal user:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCore.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvWorker.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvReader.ps1   # needs an installed Rainmeter; runs its own isolated instance
 ```
 
 All data is made up; HTTP goes only to a stand-in on 127.0.0.1. The tests do not

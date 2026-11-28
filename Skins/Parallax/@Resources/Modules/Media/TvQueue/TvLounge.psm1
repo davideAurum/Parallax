@@ -451,11 +451,14 @@ function Get-TvPositionMs {
 
 function Get-TvUpNext {
     # What follows the current video in the screen's id list.
+    # Kind: list (the TV names the list it plays from) or none.
     # Status: none (nothing loaded), unknown (no list, a very short one, or the
     # current video is not in it), end (nothing listed after it), known.
     param([Parameter(Mandatory)][object]$Player, [ValidateRange(1,100)][int]$Limit = 20)
     $kind = 'none'
-    if ($Player.ListId) { $kind = if ($Player.ListId.StartsWith('RD', [StringComparison]::Ordinal)) { 'mix' } else { 'playlist' } }
+    # Only whether the TV names a list: its id does not tell a Mix from a playlist
+    # (a Mix in the live gate had an id the 'RD' prefix rule calls a playlist).
+    if ($Player.ListId) { $kind = 'list' }
     $result = [pscustomobject]@{ Status = 'unknown'; Ids = [string[]]@(); Total = 0; Index = -1; Kind = $kind }
     if (-not $Player.VideoId) { $result.Status = 'none'; return $result }
     $ids = $Player.Ids

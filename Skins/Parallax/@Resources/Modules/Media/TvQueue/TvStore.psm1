@@ -17,7 +17,8 @@ $script:RuntimeFiles = @('pairing.dpapi', 'tv.snapshot', 'tv.request', 'stop.req
 $script:States = @('not_paired', 'connecting', 'ready', 'no_screen', 'offline', 'pair_again', 'error', 'stopped')
 $script:PlayNames = @('unknown', 'idle', 'ended', 'playing', 'paused', 'loading', 'cued', 'ad')
 $script:UpNextNames = @('known', 'unknown', 'end', 'none')
-$script:ListKinds = @('mix', 'playlist', 'none')
+# Whether the TV names its list. Its id does not tell a Mix from a playlist.
+$script:ListKinds = @('list', 'none')
 # A request's outcome, shown once with the next snapshot.
 $script:Notices = @('', 'sent', 'failed', 'queue_changed', 'not_connected')
 $script:RequestKinds = @('refresh', 'pause', 'play', 'next', 'jump')

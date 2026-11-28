@@ -98,7 +98,7 @@ Assert-Check ((Get-TvUpNext $player).Status -ceq 'none') 'nothing loaded: up nex
 $mix25 = [string[]]$ids[0..24]
 Merge-TvEvent $player (New-Event 'nowPlaying' @{ videoId = $ids[0]; listId = 'RDmix0001'; state = '3'; duration = '0'; currentTime = '0'; mdxExpandedReceiverVideoIdList = ($mix25 -join ',') }) 2000
 $up = Get-TvUpNext $player
-Assert-Check ($up.Status -ceq 'known' -and $up.Kind -ceq 'mix' -and $up.Total -eq 24 -and $up.Ids.Count -eq 20 -and $up.Ids[0] -ceq $ids[1]) 'a Mix gives up next from its id list, 20 rows at most'
+Assert-Check ($up.Status -ceq 'known' -and $up.Kind -ceq 'list' -and $up.Total -eq 24 -and $up.Ids.Count -eq 20 -and $up.Ids[0] -ceq $ids[1]) 'a Mix gives up next from its id list, 20 rows at most'
 Assert-Check ((Get-TvPlayName $player.State) -ceq 'loading') 'state 3 is loading'
 $player.Changed = $false
 $mix100 = [string[]]@($ids[0]) + [string[]]$ids[30..128]
@@ -125,7 +125,7 @@ Merge-TvEvent $player (New-Event 'nowPlaying' @{ videoId = $ids[50]; mdxExpanded
 Assert-Check ((Get-TvUpNext $player).Status -ceq 'unknown') 'a list without the current video is not known'
 Merge-TvEvent $player (New-Event 'nowPlaying' @{ videoId = $ids[5]; listId = 'PLlist0001' }) 25000
 $up = Get-TvUpNext $player
-Assert-Check ($up.Status -ceq 'end' -and $up.Total -eq 0 -and $up.Kind -ceq 'playlist') 'the last listed video: nothing listed after it'
+Assert-Check ($up.Status -ceq 'end' -and $up.Total -eq 0 -and $up.Kind -ceq 'list') 'the last listed video: nothing listed after it'
 Assert-Check ($player.DurationMs -eq 0 -and $player.PositionMs -eq 0) 'a new video starts with no duration or position'
 Merge-TvEvent $player (New-Event 'playlistModified' @{ videoIds = (($ids[5..8]) -join ',') }) 25500
 Assert-Check ((Get-TvUpNext $player).Total -eq 3) 'playlistModified with ids updates the list'
@@ -172,9 +172,9 @@ try {
     Assert-Throws { Get-TvRuntimePath $root '..\outside.txt' } 'only known runtime files are touched'
 
     $titles = [string[]]@('First song', '', ("Th" + [char]0x00EF + "rd"))
-    $snap = New-TvSnapshot -State ready -Observed 1000 -ValidUntil 1150 -Play playing -PositionMs 12000 -PositionAtMs 1000000 -DurationMs 200000 -UpNext known -List mix -Total 99 -CurrentTitle 'Now song' -Titles $titles
+    $snap = New-TvSnapshot -State ready -Observed 1000 -ValidUntil 1150 -Play playing -PositionMs 12000 -PositionAtMs 1000000 -DurationMs 200000 -UpNext known -List list -Total 99 -CurrentTitle 'Now song' -Titles $titles
     $text = ConvertTo-TvSnapshotText $snap
-    Assert-Check ($text.StartsWith("PARALLAX_TV_V1`nstate=ready`nobserved=1000`n") -and $text.Contains("`ncount=3`n") -and $text.Contains("`ntotal=99`n") -and $text.Contains("`nlist=mix`n")) 'ready snapshot header'
+    Assert-Check ($text.StartsWith("PARALLAX_TV_V1`nstate=ready`nobserved=1000`n") -and $text.Contains("`ncount=3`n") -and $text.Contains("`ntotal=99`n") -and $text.Contains("`nlist=list`n")) 'ready snapshot header'
     Assert-Check ($text.Contains("`ntitle1=" + ([BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes('First song')).Replace('-', '')) + "`n") -and $text.Contains("`ntitle2=`n") -and $text.Contains("`ntitle3=5468C3AF7264`n")) 'titles are UTF-8 hex; an unknown title is empty'
     Assert-Check (@([Text.Encoding]::ASCII.GetBytes($text) | Where-Object { $_ -gt 127 }).Count -eq 0) 'the snapshot is ASCII'
     Publish-TvSnapshot $root $snap
@@ -186,7 +186,7 @@ try {
     Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State offline -Titles @('x')) } 'a nonready snapshot cannot hold rows'
     Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State offline -CurrentTitle 'x') } 'a nonready snapshot cannot hold a title'
     Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State 'buffering') } 'unknown states are refused'
-    Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State ready -Observed 5 -ValidUntil 50 -Play playing -UpNext known -List mix -Total 30 -Titles ([string[]](1..21 | ForEach-Object { 't' }))) } 'at most 20 rows'
+    Assert-Throws { ConvertTo-TvSnapshotText (New-TvSnapshot -State ready -Observed 5 -ValidUntil 50 -Play playing -UpNext known -List list -Total 30 -Titles ([string[]](1..21 | ForEach-Object { 't' }))) } 'at most 20 rows'
     Assert-Check ((ConvertTo-TvSnapshotText (New-TvSnapshot -State stopped)).Contains("`nstate=stopped`n")) 'a stopped snapshot'
 
     $now = Get-TvUnixTime

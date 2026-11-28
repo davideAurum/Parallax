@@ -82,7 +82,7 @@ try {
     Assert-Check ($state.Commands.Count -eq 1 -and $state.Commands[0].Name -ceq 'getNowPlaying' -and $state.Commands[0].Sid -ceq 'SID-1') 'it asks what is playing on that session'
     Step-Until $worker { (Snap $root)['upnext'] -ceq 'known' } -What 'up next'
     $snap = Snap $root
-    Assert-Check ($snap['state'] -ceq 'ready' -and $snap['play'] -ceq 'playing' -and $snap['list'] -ceq 'mix' -and $snap['total'] -ceq '29' -and $snap['count'] -ceq '20') 'the TV app''s Mix shows as up next: 20 rows of 29'
+    Assert-Check ($snap['state'] -ceq 'ready' -and $snap['play'] -ceq 'playing' -and $snap['list'] -ceq 'list' -and $snap['total'] -ceq '29' -and $snap['count'] -ceq '20') 'the TV app''s Mix shows as up next: 20 rows of 29'
     Step-Until $worker { $s = Snap $root; $s['title1'] -and $s['title2'] -and $s['title3'] -and $s['current_title'] } -What 'titles'
     $snap = Snap $root
     Assert-Check ($snap['current_title'] -ceq (Hex 'Song zero') -and $snap['title1'] -ceq (Hex 'Song one') -and $snap['title3'] -ceq (Hex 'Song three')) 'titles come from oEmbed for the current video and the rows'

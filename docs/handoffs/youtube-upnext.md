@@ -1,9 +1,7 @@
 # YouTube Up next: trial write-up (draft)
 
-Goal `youtube-playback`, stage 1, lane `upnext-trial`. Draft of 2026-11-27.
-
-**Go/no-go: open.** The trial extension is built but has not been loaded in
-Chrome or run against YouTube. Nothing below about YouTube's page is verified.
+Goal `youtube-playback`, stage 1, lane `upnext-trial`. Live runs of 2026-11-27,
+Chrome 158 on this PC. **Go/no-go: open.**
 
 Trial code and steps: [tools/trials/youtube/upnext](../../tools/trials/youtube/upnext/README.md).
 
@@ -16,21 +14,38 @@ Trial code and steps: [tools/trials/youtube/upnext](../../tools/trials/youtube/u
 | Autoplay on or off | `.ytp-autonav-toggle-button` `aria-checked` | none |
 | Page changes | `yt-navigate-start` / `yt-navigate-finish`, re-reading the DOM on demand | a highlighted item that is not the playing video reads `unavailable` |
 
-All names are from memory. Not covered: Shorts, YouTube Music, `m.youtube.com`,
-embedded players, the TV's own app (the TV lane's question).
+The names were written from memory; the results below say what has been seen to
+work. Not covered: Shorts, YouTube Music, `m.youtube.com`, embedded players, the
+TV's own app (the TV lane's question).
 
-## Results
+## Observed lists (M1)
 
-| Case | Result |
-| --- | --- |
-| M1: playlist | not tried |
-| M1: Mix | not tried |
-| M1: single video, autoplay on and off | not tried |
-| M2: add to queue, remove, reorder | not tried |
-| M2: miniplayer | not tried |
-| M2: shuffle and loop | not tried |
-| M2: list changes in a background tab | not tried |
-| M2: casting tab | not tried |
+Not casting. The last column matters: only two cases were read by the extension
+itself. The others were page reads equivalent to the extension's, made by the
+main session in the user's Chrome while he watched; neither the popup nor the
+shipped decision rules were what read them.
+
+| Case | What was seen | Read by |
+| --- | --- | --- |
+| Mix | From the playlist panel: 25 entries, 24 upcoming, with titles and channels. The player's own order was the same and the Next button named the first upcoming entry. No errors. | the extension |
+| Last video of a playlist | Source `autoplay`, one upcoming video from the Next button, matching the page data. | the extension |
+| Playlist, second video (panel says 17, lists 16) | Panel, player order and Next button agreed. | equivalent page reads |
+| Same playlist after pressing Next | The list moved on correctly. | equivalent page reads |
+| Single video, autoplay on | Next button and page data named the same video, and that video played when the song ended. It was **not** the top of the right-hand column. | equivalent page reads |
+
+What this means for the product:
+
+- **After the last video, say so.** The user did not expect an entry there. It
+  must read as "after the playlist (autoplay)", not as part of the playlist. The
+  trial popup says this only in the line under its `autoplay` heading.
+- **The right-hand column is not Up next.** Use the Next button for a single
+  video.
+- **Do not count by the panel's position text.** It said 17 with 16 listed and a
+  message row, probably one unavailable video hidden (not confirmed).
+- Mixes are what the user listens to most, and a local Mix read correctly.
+
+Not shown: the extension's popup on a mid-playlist video or a single video, and a
+track change within a Mix.
 
 ## Getting the list to Rainmeter
 

@@ -28,6 +28,8 @@ Import-Module (Join-Path $PSScriptRoot 'TvLounge.psm1') -Force -DisableNameCheck
 Import-Module (Join-Path $PSScriptRoot 'TvStore.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'ProviderOwner.psm1') -Force -DisableNameChecking
 $script:ProviderPath = $PSCommandPath
+# The files a worker runs from: their stamp tells a worker from older code.
+$script:CodeFiles = @($PSCommandPath, (Join-Path $PSScriptRoot 'TvLounge.psm1'), (Join-Path $PSScriptRoot 'TvStore.psm1'), (Join-Path (Split-Path -Parent $PSScriptRoot) 'ProviderOwner.psm1'))
 # Waits after failures in a row, in seconds; the last repeats.
 $script:Backoff = @(5, 10, 20, 40, 80, 160, 300)
 # The snapshot is rewritten at least this often, and counts as gone after.
@@ -404,7 +406,10 @@ function Step-TvWorker {
 
 function Invoke-TvRun {
     # The worker. -UntilMs is for tests: it ends the run like Stop does.
-    param([string]$Root, [string]$Launch = '', [string]$Lease = '', [switch]$WithDiagnostics, [long]$UntilMs = 0, [int]$StepMs = 250)
+    param([string]$Root, [string]$Launch = '', [string]$Lease = '', [switch]$WithDiagnostics, [long]$UntilMs = 0, [int]$StepMs = 250, [string]$Stamp = '')
+    # Taken as the run starts: the code this process loaded.
+    if (-not $Stamp) { $Stamp = Get-TvCurrentStamp }
+    $stamped = $false
     $owner = Open-MediaOwner $Lease
     if ($owner -is [bool]) { return }
     $control = New-TvControlMutex $Root
@@ -422,6 +427,8 @@ function Invoke-TvRun {
         if (Test-TvStop $Root) { return }
         if ($Launch -and -not (Test-TvLaunchId $Root $Launch)) { return }
         $control.ReleaseMutex(); $controlOwned = $false
+        # The code this worker runs, for Resume to tell it from a later update.
+        try { Set-TvStampFile $Root 'worker.stamp' $Stamp; $stamped = $true } catch {}
         $pairing = Read-TvPairing $Root
         if ($null -eq $pairing) { Publish-TvSnapshot $Root (New-TvSnapshot -State not_paired); return }
         $worker = New-TvWorker $Root $pairing ([bool]$WithDiagnostics)
@@ -449,6 +456,7 @@ function Invoke-TvRun {
             # A clean end leaves no picture of what played.
             if (-not $ownerGone) { Remove-TvCovers $Root }
         }
+        if ($stamped) { try { $null = Remove-TvFile $Root 'worker.stamp' } catch {} }
         if ($owned) { $mutex.ReleaseMutex() }
         $mutex.Dispose()
         if ($controlOwned) { $control.ReleaseMutex() }
@@ -485,6 +493,32 @@ function Stop-TvWorker {
         $mutex.ReleaseMutex()
         return $true
     } finally { $mutex.Dispose() }
+}
+
+function Get-TvCurrentStamp { return (Get-TvCodeStamp $script:CodeFiles) }
+
+function Restart-TvOlderWorker {
+    # Resume only, caller holds the control lock and has checked the user's
+    # intent and stop barrier. A running worker whose stamp differs from the code
+    # on disk (or that has none: it predates stamps) is stopped and started again
+    # from the new code, once per code stamp: if the new worker still does not
+    # show the new stamp, later loads leave it alone. Returns whether it acted.
+    param([string]$Root)
+    $current = Get-TvCurrentStamp
+    if ((Get-TvStampFile $Root 'worker.stamp') -ceq $current) { return $false }
+    if ((Get-TvStampFile $Root 'upgrade.marker') -ceq $current) { return $false }
+    Set-TvStampFile $Root 'upgrade.marker' $current
+    # A stop barrier only for the old worker: the user's intent is untouched.
+    Request-TvStop $Root
+    $ended = $false
+    $mutex = New-TvRunMutex $Root
+    try {
+        if (Wait-TvMutex $mutex 20000) { $mutex.ReleaseMutex(); $ended = $true }
+    } finally { $mutex.Dispose() }
+    Clear-TvStop $Root
+    if (-not $ended) { return $false }
+    Start-TvBackground $Root $false
+    return $true
 }
 
 function Get-TvPairingCode {
@@ -573,7 +607,12 @@ function Invoke-TvCommand {
                 }
                 if ($Command -eq 'Resume' -and (-not (Test-TvIntent $DataRoot) -or (Test-TvStop $DataRoot))) { return }
                 if ($Command -eq 'Start') { Set-TvIntent $DataRoot $true }
-                if (Test-TvWorkerRunning $DataRoot) { if (-not $Quiet) { Write-Output 'The TV worker is already running.' }; return }
+                if (Test-TvWorkerRunning $DataRoot) {
+                    # After an update, the worker still running is from the old code.
+                    if ($Command -eq 'Resume') { $null = Restart-TvOlderWorker $DataRoot; return }
+                    if (-not $Quiet) { Write-Output 'The TV worker is already running.' }
+                    return
+                }
                 if ($Command -eq 'Start') { Clear-TvStop $DataRoot }
                 Start-TvBackground $DataRoot ([bool]$Diagnostics)
                 if (-not $Quiet) { Write-Output 'The TV worker is starting in the background.' }

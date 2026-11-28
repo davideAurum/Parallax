@@ -13,7 +13,13 @@ Add-Type -AssemblyName System.Security
 
 $script:Utf8 = [Text.UTF8Encoding]::new($false, $true)
 $script:PairingEntropy = [Text.Encoding]::ASCII.GetBytes('Parallax.Media.YouTube.Pairing.v1')
-$script:RuntimeFiles = @('pairing.dpapi', 'tv.snapshot', 'tv.request', 'stop.request', 'enabled.intent', 'launch.id', 'events.log', 'events.old.log', 'tv.cover1.jpg', 'tv.cover2.jpg')
+$script:RuntimeFiles = @('pairing.dpapi', 'tv.snapshot', 'tv.request', 'stop.request', 'enabled.intent', 'launch.id', 'events.log', 'events.old.log', 'tv.cover1.jpg', 'tv.cover2.jpg',
+    # Which code a running worker was started from, and the code a Resume last
+    # restarted a worker for (so an update restarts it once, never in a loop).
+    'worker.stamp', 'upgrade.marker',
+    # Casts (opt-in): the switch, the cast key sealed with DPAPI, and the state
+    # Connections shows. Forget removes all three.
+    'cast.intent', 'cast.dpapi', 'cast.status')
 # The current video's thumbnail: two slots, written alternately, so a reader
 # never sees a half-written picture and Rainmeter never shows a cached old one.
 $script:CoverFiles = @('tv.cover1.jpg', 'tv.cover2.jpg')
@@ -359,6 +365,45 @@ function Request-TvStop { param([Parameter(Mandatory)][string]$Root); Write-TvFi
 function Test-TvStop { param([Parameter(Mandatory)][string]$Root); try { return [IO.File]::Exists((Get-TvRuntimePath $Root 'stop.request')) } catch { return $true } }
 function Clear-TvStop { param([Parameter(Mandatory)][string]$Root); $null = Remove-TvFile $Root 'stop.request' }
 
+# ------------------------------------------------------------------ code stamp
+# A worker writes the stamp of the code it was started from. Resume (Media's
+# player loading) compares it with the files now on disk and restarts a worker
+# from older code once; a worker with no stamp is from before stamps existed.
+
+function Get-TvCodeStamp {
+    # A short hash of the worker's code files as they are on disk now.
+    param([Parameter(Mandatory)][string[]]$Paths)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    $all = [IO.MemoryStream]::new()
+    try {
+        foreach ($path in $Paths) {
+            $name = [Text.Encoding]::ASCII.GetBytes([IO.Path]::GetFileName($path).ToLowerInvariant() + '|')
+            $all.Write($name, 0, $name.Length)
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $all.Write($bytes, 0, $bytes.Length)
+        }
+        return [BitConverter]::ToString($hash.ComputeHash($all.ToArray())).Replace('-', '').Substring(0, 32).ToLowerInvariant()
+    } finally { $all.Dispose(); $hash.Dispose() }
+}
+
+function Set-TvStampFile {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][ValidateSet('worker.stamp', 'upgrade.marker')][string]$Name, [Parameter(Mandatory)][string]$Stamp)
+    if ($Stamp -cnotmatch '\A[a-f0-9]{32}\z') { throw 'Invalid code stamp.' }
+    Write-TvFile $Root $Name ([Text.Encoding]::ASCII.GetBytes("PARALLAX_TV_STAMP_V1|$Stamp`n"))
+}
+
+function Get-TvStampFile {
+    # The stamp in the file, or '' when there is none or it is unreadable.
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][ValidateSet('worker.stamp', 'upgrade.marker')][string]$Name)
+    try {
+        $path = Get-TvRuntimePath $Root $Name
+        if (-not [IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 64) { return '' }
+        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path))
+        if ($text -cmatch '\APARALLAX_TV_STAMP_V1\|([a-f0-9]{32})\n\z') { return $Matches[1] }
+    } catch {}
+    return ''
+}
+
 function New-TvLaunchId {
     param([Parameter(Mandatory)][string]$Root)
     $id = [Guid]::NewGuid().ToString('N')
@@ -408,4 +453,5 @@ Export-ModuleMember -Function Get-TvUnixTime, Get-TvDataRoot, Resolve-TvPrivateP
     New-TvPairing, Save-TvPairing, Read-TvPairing, Test-TvPaired,
     New-TvSnapshot, ConvertTo-TvSnapshotText, Publish-TvSnapshot, Read-TvSnapshotFields, Test-TvJpeg, Save-TvCover, Remove-TvCovers,
     Write-TvRequest, Read-TvRequest, Set-TvIntent, Test-TvIntent, Request-TvStop, Test-TvStop, Clear-TvStop, New-TvLaunchId, Test-TvLaunchId,
+    Get-TvCodeStamp, Set-TvStampFile, Get-TvStampFile,
     Write-TvDiagnostic, Get-TvSafeName

@@ -245,6 +245,21 @@ Known limits to expect: the thumbnail is drawn over the skin's content, so the
 plugin cannot round its corners (zoomed pictures may need to be inset), and the
 skin's transparency and fading have to be matched by hand.
 
+## Without picture-in-picture: finding the video (2026-11-27)
+
+The user asked to drop the PiP step. Taking YouTube's video data directly was
+ruled out (downloading is against YouTube's terms; an embedded player is a second
+playback needing at least 200x200 px; copying frames from an extension is heavy).
+That leaves mirroring the Chrome window cropped to the video.
+
+`tools/trials/video-cover/Find-VideoRect.ps1` (user approved; read-only):
+Windows UI Automation **does give the video's rectangle.** In a 956x1039 Chrome
+window the `html5-main-video` element read as 925x520 (16:9) inside it, found on
+the second walk (749 elements, 0.8 s, after the first walk switched Chrome's
+accessibility on). Reading the remembered element again took 0.2 ms. One reading
+only: following scroll, resize, theater, fullscreen and tab switches is untried,
+as are the cost to Chrome of accessibility, Edge and other window sizes.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

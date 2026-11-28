@@ -107,7 +107,7 @@ still needs a run against an ordinary video with both windows measured.
 | --- | --- |
 | Cover while PiP was open | **Changed in 93 of 93 looks**, as did the PiP window in the same samples. |
 | Window order and place | Never behind the panel or off its place (94 looks). |
-| PiP closed during the run (54 s in) | The video left the cover; the worker kept waiting, then stopped cleanly. |
+| PiP **minimized** by the user (54 s in; first recorded as closed) | **Fails:** the video left the cover. The user reports it as broken. The watch saw no visible PiP window from then on; whether Chrome hides or removes it is not yet known. |
 | Load while showing | 0.24% of one core; 91 MB working set, 74 MB private. |
 
 So the earlier low reading was the protected film, not the worker. Still

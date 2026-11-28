@@ -52,12 +52,13 @@ function Invoke-Stop { (& $host51 -NoLogo -NoProfile -NonInteractive -ExecutionP
 $source = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'VideoCoverWindow.cs.txt'))
 Add-Type -TypeDefinition $source -ReferencedAssemblies System.Windows.Forms, System.Drawing
 function Read-Place { param([string]$Value) [Parallax.VideoCover.Place]::Parse($Value) }
-$place = Read-Place '1|4|4|168|10|20,30,40,255'
+$place = Read-Place '1|4|4|168|10|20,30,40,255|0'
 Assert-True ($place -and $place.X -eq 4 -and $place.Y -eq 4 -and $place.Size -eq 168 -and $place.Radius -eq 10) 'Parses a place'
 Assert-True ($place.Fill.R -eq 20 -and $place.Fill.B -eq 40 -and $place.Fill.A -eq 255) 'Reads a decimal color as opaque'
-Assert-True ((Read-Place '1|4|4|168|10|1A2B3C80').Fill.G -eq 0x2B) 'Reads a hex color'
-Assert-True ((Read-Place '1|4|4|168|10|nonsense').Fill.R -eq 16) 'An unreadable color is dark gray'
-foreach ($bad in '0|0|0|0|0|0,0,0', '0|4|4|168|10|0,0,0', '', '1|4|4|36|10|0,0,0', '1|-4|4|168|10|0,0,0', '1|4|4|168|90|0,0,0', '1|4|4|168|10', '1|4|4|9999|10|0,0,0', '1|4.5|4|168|10|0,0,0') {
+Assert-True ((Read-Place '1|4|4|168|10|1A2B3C80|0').Fill.G -eq 0x2B) 'Reads a hex color'
+Assert-True ((Read-Place '1|4|4|168|10|nonsense|0').Fill.R -eq 16) 'An unreadable color is dark gray'
+Assert-True (-not $place.Zoom -and (Read-Place '1|4|4|168|10|0,0,0|1').Zoom) 'Reads the zoom choice'
+foreach ($bad in '0|0|0|0|0|0,0,0|0', '0|4|4|168|10|0,0,0|0', '', '1|4|4|36|10|0,0,0|0', '1|-4|4|168|10|0,0,0|0', '1|4|4|168|90|0,0,0|0', '1|4|4|168|10|0,0,0', '1|4|4|9999|10|0,0,0|0', '1|4.5|4|168|10|0,0,0|0', '1|4|4|168|10|0,0,0|2') {
     Assert-True ($null -eq (Read-Place $bad)) "No place from '$bad'"
 }
 $shipped = @(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'VideoCoverState.inc') | Where-Object { $_ -like 'VideoCoverState=*' })

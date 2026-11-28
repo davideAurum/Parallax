@@ -3261,6 +3261,19 @@ dependency.
 Checked: `test_skin_contract.py`; Rainmeter's `MeterImage::Draw` source centers a
 fitted image. **Not verified:** the look in a running Rainmeter.
 
+### Cover zoom (2026-11-27)
+
+User request: wide videos leave bars above and below the square cover. Media's
+right-click menu now has **Cover: show the whole picture** (default) and **Cover:
+zoom to fill the square**, which cuts the sides (`MediaCoverZoom` 0 or 1 in
+`User/Media.inc`; the cover's `PreserveAspectRatio` is 1 or 2). It is a menu
+entry rather than a settings row because Media settings is already taller than
+small screens. The unfinished video cover follows the same choice. No new
+dependency.
+
+Checked: `test_skin_contract.py`. **Not verified:** the menu and both looks in a
+running Rainmeter.
+
 ## Integration and next checks
 
 - Resolved (2026-10-04): the compact 12 pt clip of `Media Player: stopped`

@@ -3,7 +3,7 @@
 -- picture-in-picture window there. It starts nothing and reads no other window.
 local written
 
-local HIDDEN = '0|0|0|0|0|0,0,0'
+local HIDDEN = '0|0|0|0|0|0,0,0|0'
 
 local function number(option)
     return tonumber(SKIN:ParseFormula(SKIN:ReplaceVariables(option)))
@@ -36,8 +36,9 @@ local function current()
     local radius = number('#MediaCoverRadius#')
     if not cover or not radius or cover:GetW() <= 0 then return HIDDEN end
     local fill = SKIN:ReplaceVariables('#GraphBackgroundColor#'):gsub('%s', '')
-    return string.format('1|%d|%d|%d|%d|%s', round(cover:GetX(true)), round(cover:GetY(true)),
-        round(cover:GetW()), round(radius), fill)
+    local zoom = SKIN:GetVariable('MediaCoverZoom') == '1' and 1 or 0
+    return string.format('1|%d|%d|%d|%d|%s|%d', round(cover:GetX(true)), round(cover:GetY(true)),
+        round(cover:GetW()), round(radius), fill, zoom)
 end
 
 function Initialize()

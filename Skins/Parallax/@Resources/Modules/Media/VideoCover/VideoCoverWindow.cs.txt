@@ -109,6 +109,7 @@ namespace Parallax.VideoCover
     public sealed class Place
     {
         public int X, Y, Size, Radius;
+        public bool Zoom;
         public Color Fill;
         public string Text;
 
@@ -117,10 +118,10 @@ namespace Parallax.VideoCover
             if (value == null) return null;
             string[] part = value.Trim().Split('|');
             int x, y, size, radius;
-            if (part.Length != 6 || part[0] != "1" || !Number(part[1], out x) || !Number(part[2], out y) ||
+            if (part.Length != 7 || (part[6] != "0" && part[6] != "1") || part[0] != "1" || !Number(part[1], out x) || !Number(part[2], out y) ||
                 !Number(part[3], out size) || !Number(part[4], out radius)) return null;
             if (size < 64 || size > 2048 || radius < 1 || radius * 2 > size || x > 8192 || y > 8192) return null;
-            return new Place { X = x, Y = y, Size = size, Radius = radius, Fill = ParseColor(part[5]), Text = value.Trim() };
+            return new Place { X = x, Y = y, Size = size, Radius = radius, Fill = ParseColor(part[5]), Zoom = part[6] == "1", Text = value.Trim() };
         }
 
         static bool Number(string text, out int value)
@@ -184,6 +185,20 @@ namespace Parallax.VideoCover
         const int ShowingMilliseconds = 100, WaitingMilliseconds = 1000;
         // A skin refresh or a restart of the skin may take its window away briefly.
         const int SkinGraceMilliseconds = 5000;
+
+        static Region Rounded(int size, int radius)
+        {
+            using (GraphicsPath path = new GraphicsPath())
+            {
+                float d = radius * 2;
+                path.AddArc(0, 0, d, d, 180, 90);
+                path.AddArc(size - d, 0, d, d, 270, 90);
+                path.AddArc(size - d, size - d, d, d, 0, 90);
+                path.AddArc(0, size - d, d, d, 90, 90);
+                path.CloseFigure();
+                return new Region(path);
+            }
+        }
 
         static IntPtr Find(Predicate<IntPtr> match)
         {
@@ -283,6 +298,8 @@ namespace Parallax.VideoCover
                     if (!shown)
                     {
                         overlay.Size = new Size(size, size);
+                        // Filling puts picture into the corners, so round the window itself.
+                        overlay.Region = place.Zoom ? Rounded(size, place.Radius) : null;
                         overlay.Show(); at = want; overlay.Draw(at, place.Radius, place.Fill); drawn = place.Text;
                         if (Native.DwmRegisterThumbnail(overlay.Handle, pip, out thumb) != 0) { overlay.Hide(); pip = IntPtr.Zero; return; }
                         shown = true;
@@ -296,11 +313,19 @@ namespace Parallax.VideoCover
                         source = new Size(c.R, c.B);
                         int w = size - 2, h = (int)Math.Round(w * (double)c.B / c.R);
                         if (h > size - 2) { h = size - 2; w = (int)Math.Round(h * (double)c.R / c.B); }
+                        // Zoomed: the middle square of the picture fills the cover.
+                        Native.RECT from = new Native.RECT { L = 0, T = 0, R = c.R, B = c.B };
+                        if (place.Zoom)
+                        {
+                            int edge = Math.Min(c.R, c.B);
+                            from = new Native.RECT { L = (c.R - edge) / 2, T = (c.B - edge) / 2, R = (c.R + edge) / 2, B = (c.B + edge) / 2 };
+                            w = h = size - 2;
+                        }
                         Native.PROPS p = new Native.PROPS
                         {
                             Flags = 0x1 | 0x2 | 0x4 | 0x8 | 0x10,
                             Dest = new Native.RECT { L = (size - w) / 2, T = (size - h) / 2, R = (size + w) / 2, B = (size + h) / 2 },
-                            Source = new Native.RECT { L = 0, T = 0, R = c.R, B = c.B },
+                            Source = from,
                             Opacity = 255, Visible = 1, ClientOnly = 1
                         };
                         Native.DwmUpdateThumbnailProperties(thumb, ref p);

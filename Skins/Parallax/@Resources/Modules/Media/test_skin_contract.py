@@ -1335,6 +1335,17 @@ class SkinContractTests(unittest.TestCase):
         self.assertEqual(numeric(expand(sections['Rainmeter']['Update'])),1000)
         self.assertNotIn('MeasureAlbumSlide',sections)
 
+    def test_cover_zoom_is_a_menu_choice_that_defaults_to_whole(self):
+        entry=[line for line in source_lines(ROOT/'Media'/'Media.ini') if not line.startswith(';')]
+        first_include=next(i for i,line in enumerate(entry) if line.startswith('@Include'))
+        self.assertLess(entry.index('MediaCoverZoom=0'),first_include)
+        self.assertIn('MediaCoverZoom=0',source_lines(RESOURCES/'User'/'Media.inc'))
+        for number,value in ((7,'0'),(8,'1')):
+            action=next(line for line in entry if line.startswith(f'ContextAction{number}='))
+            self.assertIn(f'"MediaCoverZoom" "{value}" "#@#User\\Media.inc"][!Refresh]',action)
+        meters=source_lines(RESOURCES/'Modules'/'Media'/'PlayerMeters.inc')
+        self.assertIn('PreserveAspectRatio=(1+#MediaCoverZoom#)',meters)
+
     def test_video_cover_writer_loads_only_when_on(self):
         # MediaVideoCover=0 (shipped) loads nothing; 1 loads the state writer in
         # the player only, paused by Idle pause, after the cover it reports.
@@ -1350,7 +1361,7 @@ class SkinContractTests(unittest.TestCase):
         on=source_lines(folder/'VideoCover1.inc')
         for line in ('[MeasureVideoCover]','Group=ParallaxIdlePause','UpdateDivider=#MediaLegacyDivider#'):
             self.assertIn(line,on)
-        self.assertIn('VideoCoverState=0|0|0|0|0|0,0,0',source_lines(folder/'VideoCoverState.inc'))
+        self.assertIn('VideoCoverState=0|0|0|0|0|0,0,0|0',source_lines(folder/'VideoCoverState.inc'))
 
     def test_geometry_names_the_content_right_edge_once(self):
         # ContentX+ContentWidth cancels to MediaContentRight. Rainmeter stores
@@ -2129,7 +2140,7 @@ class SkinContractTests(unittest.TestCase):
                                     self.assertEqual(sections['MeterCover']['Y'],'0')
                                     self.assertNotIn('MediaTrack',sections['MeterCoverMask'].get('Group',''))
                                     self.assertEqual(val(sections['MeterCoverMask'].get('Hidden','0')),0)
-                                    self.assertEqual(sections['MeterCover']['PreserveAspectRatio'],'1')
+                                    self.assertEqual(val(sections['MeterCover']['PreserveAspectRatio']),1)
                                 rounded=['MeterArtworkPlaceholder']
                                 if config=='Media.ini': rounded+=['MeterCoverPlaceholder','MeterCoverMask','MeterCoverFrame']
                                 for meter in rounded:

@@ -43,6 +43,22 @@ function Initialize()
         'MeasurePosition', 'MeasureDuration', 'MeasureCanPrevious', 'MeasureCanPlayPause', 'MeasureCanNext',
         'MeasureShuffle', 'MeasureRepeat', 'MeasureCanShuffle', 'MeasureCanRepeat' }
     for _, name in ipairs(names) do measures[name] = SKIN:GetMeasure(name) end
+    -- Media.ini's player card (TvCard.inc): whether it shows this PC or the TV.
+    -- Without it (Setup, test hosts) the card is always this PC, as before.
+    measures.MeasureTvCard = SKIN:GetMeasure('MeasureTvCard')
+    if measures.MeasureTvCard then
+        for _, name in ipairs({ 'MeasureTvCover', 'MeasureTvTiming' }) do measures[name] = SKIN:GetMeasure(name) end
+    end
+end
+
+-- The card's screen and the TV's play state, from MeasureTvCard's first two
+-- fields (QueueReader.CARD_FIELDS). Only words are read here, never a title.
+local function tvCard()
+    local measure = measures.MeasureTvCard
+    local packed = measure and measure:GetStringValue()
+    if type(packed) ~= 'string' then return false, '' end
+    local screen, play = packed:match('^(%a*)\031(%a*)\031')
+    return screen == 'tv', play or ''
 end
 
 local function number(name)
@@ -90,26 +106,48 @@ end
 
 function Update(immediate)
     local online = connected()
-    local track = online and nonblank('MeasureTitle') or false
+    -- In TV mode the card frame (MediaTrack: cover placeholder, frame, icons)
+    -- stays and the TV's own meters (TvPlayerMeters.inc) replace this PC's text.
+    local tv = tvCard()
+    local localTrack = online and nonblank('MeasureTitle') or false
+    local track = localTrack and not tv
+    local shown = track or tv
     local state = number('MeasureState')
     local duration, position = number('MeasureDuration'), number('MeasurePosition')
     local timeline = track and duration and duration > 0 and position and position >= 0 or false
+    local tvTimeline = tv and nonblank('MeasureTvTiming') or false
     activeTiming = timeline and 'MeterTiming' or 'MeterTimingUnavailable'
-    local trackChanged = group('MediaTrack', track)
+    local trackChanged = group('MediaTrack', shown)
     local changed = trackChanged
-    changed = meter('MeterNoMedia', not track) or changed
+    changed = meter('MeterNoMedia', not shown) or changed
     changed = group('MediaTimeline', timeline) or changed
-    changed = meter('MeterTimingUnavailable', not timeline) or changed
+    changed = meter('MeterTimingUnavailable', not timeline and not tvTimeline) or changed
     -- Cover and its label belong to MediaTrack; reapply after a group change.
     local cover = track and nonblank('MeasureCover') or false
-    if applied.coverTrack ~= track then
+    local tvCover = tv and nonblank('MeasureTvCover') or false
+    if applied.coverTrack ~= shown or applied.coverTv ~= tv then
         applied['meter:MeterCover'], applied['meter:MeterCoverLabel'] = nil, nil
-        applied.coverTrack = track
+        for _, name in ipairs({ 'MeterTrackTitle', 'MeterArtist', 'MeterAlbum' }) do applied['meter:' .. name] = nil end
+        applied.coverTrack, applied.coverTv = shown, tv
     end
     changed = meter('MeterCover', cover) or changed
-    changed = meter('MeterCoverLabel', track and not cover) or changed
-    changed = meter('MeterArtworkPlaceholder', not track and tonumber(SKIN:GetVariable('Columns')) == 2) or changed
-    changed = meter('MeterArtworkLabel', not track and tonumber(SKIN:GetVariable('Columns')) == 2) or changed
+    changed = meter('MeterCoverLabel', (track and not cover) or (tv and not tvCover)) or changed
+    if measures.MeasureTvCard then
+        -- The queue drawer follows the card (QueueReader.lua). It updates before
+        -- this, so a switch asks it to read again now: card and drawer agree.
+        if applied.screenTv ~= nil and applied.screenTv ~= tv then SKIN:Bang('!UpdateMeasure', 'MeasureQueueStatus') end
+        applied.screenTv = tv
+        -- This PC's text hides under the TV's; the group alone governs it otherwise.
+        for _, name in ipairs({ 'MeterTrackTitle', 'MeterArtist', 'MeterAlbum' }) do
+            changed = meter(name, track) or changed
+        end
+        changed = group('MediaTv', tv) or changed
+        changed = meter('MeterTvCover', tvCover) or changed
+        changed = meter('MeterTvProgress', tvTimeline) or changed
+        changed = meter('MeterTvTiming', tvTimeline) or changed
+    end
+    changed = meter('MeterArtworkPlaceholder', not shown and tonumber(SKIN:GetVariable('Columns')) == 2) or changed
+    changed = meter('MeterArtworkLabel', not shown and tonumber(SKIN:GetVariable('Columns')) == 2) or changed
     for name, command in pairs(commands) do
         local enabled = online and number(command.measure) == 1
         -- The face is #AccentColor#, so an accent glyph would be invisible;
@@ -161,6 +199,7 @@ function Update(immediate)
     -- the window repaints at the end of the same cycle (test_skin_contract.py
     -- guards that). Hover runs outside the cycle and repaints here.
     if changed and immediate == true then SKIN:Bang('!Redraw') end
+    if tv then return 'TV' end
     if not online then return 'WNP disconnected' end
     if not track then return 'WNP idle' end
     if state == 1 then return 'Playing' end

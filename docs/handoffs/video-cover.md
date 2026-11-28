@@ -90,19 +90,25 @@ Rainmeter is only looked at. One 120 s run over the developer copy, with the
 cover's place given by hand (168 px square, 4 px inside the window, 100% scale,
 2 columns).
 
-| Measured | Result |
-| --- | --- |
-| Shown, then removed at the end | Once each. |
-| Helper's own load | 0.6% of one core, 25 MB. |
-| Window order | It moved itself back above the skin 1,094 times in about 1,200 ticks. **Something is wrong or fighting it; cause unknown.** |
-| Skin dragged, PiP closed | Neither happened in the run, so neither is tested. |
+| Measured | First run, 120 s | After the fix, 30 s |
+| --- | --- | --- |
+| Moves back above the skin | 1,094 | 1 (the first placing) |
+| Ticks behind the skin | not recorded | 0 of 274 |
+| Picture on screen changing | not recorded | 53/53 looks |
+| Helper's own load | 0.6% of one core, 25 MB | 0.9% of one core, 26 MB |
 
-What it looked like and whether it flickered: not yet reported by the user.
+The re-ordering came from the helper itself: `ShowInTaskbar=false` gave its
+window a hidden owner that moved with it. With that removed (and
+`SWP_NOOWNERZORDER`) it stays put. The 30 s figure includes the screen hashing.
 
-Left to solve before it could be a feature: that window order; the cover's place
-from Media itself (layout, scale and drawer change it); starting and stopping
-with Media; hiding with the skin; and the picture lagging a dragged skin. A
-plugin drawing on the skin's own window would avoid most of this.
+What it looked like has not been reported by the user. Dragging the skin and
+closing PiP happened in neither run, so both are untested.
+
+Left to solve before it could be a feature: the cover's place from Media itself
+(layout, scale and drawer change it); starting and stopping with Media; hiding
+with the skin; behaviour when the skin is clicked or other windows cross it; and
+the picture lagging a dragged skin. A plugin drawing on the skin's own window
+would avoid most of this.
 
 ## Why no-go
 

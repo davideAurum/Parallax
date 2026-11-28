@@ -21,6 +21,7 @@ GPL projects (pyytlounge) and none of the trial code was shipped as is.
 |---|---|
 | `TvLounge.psm1` | Protocol: stream framing, session ids, request shapes, merging partial events into one player picture, up next from the id list, HTTP and the long poll. Import touches nothing. |
 | `TvStore.psm1` | Disk: the private data folder, the DPAPI-sealed pairing, the snapshot, the request file, control files and the opt-in diagnostics log. Import touches nothing. |
+| `TvProvider.ps1` | The opt-in worker and its commands (below). One long-lived process holds one remote session for both the TV's events and the commands sent to it. |
 | `tests/` | Offline tests and a stand-in server on 127.0.0.1. Never packaged. |
 
 Runtime: Windows PowerShell 5.1 and the .NET Framework that comes with Windows.
@@ -86,13 +87,46 @@ ASCII lines, `key=value`, in this order: `state`, `observed`, `valid_until`,
 observed time. It is consumed once and dropped when older than 15 seconds. A
 request is sent once and never resent.
 
+## Worker
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\TvProvider.ps1 -Command Pair
+```
+
+- `Pair [-Code n] [-NoStart] [-Diagnostics]`: sends the code from the TV's
+  **Link with TV code** to YouTube, seals the answer, and starts the worker.
+- `Start [-Diagnostics]`, `Stop`: the user's switch. Stop leaves a barrier that
+  `Resume` (skin load, later) never lifts.
+- `Resume`: starts the worker only when the user started it before, it was not
+  stopped, and a TV is paired. Otherwise it reads nothing and creates nothing.
+- `Forget`: stops the worker and removes the pairing and diagnostics.
+- `Send -Action refresh|pause|play|next` or `-Action jump -Row n -Observed t`:
+  hands one request to the running worker; no network of its own.
+- `Status`: states and counts only.
+
+The worker binds a session (renewing a refused token once, then asking to pair
+again), asks what is playing (`getNowPlaying`, which changes nothing), and keeps
+one long poll open, stepping every quarter second to take requests and notice
+Stop. Commands go on that same session, once each. When the screen leaves
+(`loungeScreenDisconnected`) it rejoins after at least 10 s; failures in a row
+wait 5, 10, 20 ... up to 300 s. Titles come from public oEmbed, one lookup per
+pass, only for the current video and the shown rows, remembered in memory only.
+A worker started from Rainmeter exits with it (`ProviderOwner.psm1`). It never
+launches a process to poll.
+
+A jump sends `setPlaylist` with the clicked video, its index in the TV's list,
+and the list id when known (a Mix's id), otherwise the id list itself. Whether the
+TV keeps the Mix going after such a jump is part of the live gate.
+
 ## Tests
 
 From this folder, with Windows PowerShell 5.1 as a normal user:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCore.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvWorker.ps1
 ```
 
 All data is made up; HTTP goes only to a stand-in on 127.0.0.1. The tests do not
-show that the real API behaves the same.
+show that the real API behaves the same: the live gate script is
+`tools/trials/youtube/tv-queue/Gate-TvQueue.ps1`.

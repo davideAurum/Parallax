@@ -1,0 +1,563 @@
+# Optional TV queue worker (YouTube in the TV's own app). Windows PowerShell 5.1
+# and built-in .NET only. Imports are passive: nothing touches the network until
+# the user pairs a TV (Pair) or starts the worker (Start); Resume only continues
+# a worker the user started before. One long-lived worker holds one remote
+# session for both the TV's events and the commands sent to it.
+#requires -Version 5.1
+[CmdletBinding()]
+param(
+    [ValidateSet('Help', 'Pair', 'Start', 'Resume', 'Run', 'Stop', 'Forget', 'Send', 'Status')][string]$Command = 'Help',
+    # Pair: the code from the TV's Settings > Link with TV code (asked if empty).
+    [string]$Code = '',
+    # Send: what to ask the running worker. jump needs -Row and -Observed: the row
+    # number as shown and the snapshot's observed time.
+    [ValidateSet('refresh', 'pause', 'play', 'next', 'jump')][string]$Action = 'refresh',
+    [ValidateRange(0, 20)][int]$Row = 0,
+    [ValidateRange(0, 253402300000)][long]$Observed = 0,
+    # Start/Pair: also keep the redacted events.log (names, numbers, no ids).
+    [switch]$Diagnostics,
+    [switch]$NoStart,
+    [switch]$Quiet,
+    [ValidatePattern('\A(?:[a-f0-9]{32})?\z')][string]$LaunchId = '',
+    [string]$DataRoot = '',
+    [ValidatePattern('\A(?:[1-9][0-9]{0,9}:[1-9][0-9]{0,18})?\z')][string]$OwnerLease = ''
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'TvLounge.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'TvStore.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'ProviderOwner.psm1') -Force -DisableNameChecking
+$script:ProviderPath = $PSCommandPath
+# Waits after failures in a row, in seconds; the last repeats.
+$script:Backoff = @(5, 10, 20, 40, 80, 160, 300)
+# The snapshot is rewritten at least this often, and counts as gone after.
+$script:HeartbeatMs = 60000
+$script:ValidSeconds = 150
+# Titles: one lookup per pass; a missing video is asked again after an hour, a
+# failed lookup after five minutes. At most this many are remembered (in memory
+# only: nothing about what played is written to disk but the snapshot).
+$script:TitleMissingMs = 3600000
+$script:TitleRetryMs = 300000
+$script:TitleLimit = 400
+$script:RowLimit = 20
+
+function Show-TvHelp {
+    Write-Output @'
+Parallax TV queue (YouTube in the TV's own app)
+1. On the TV: YouTube > Settings > Link with TV code.
+2. Run this script with -Command Pair and type the code. The worker then starts.
+
+Commands: Pair [-Code n] [-NoStart] [-Diagnostics], Start [-Diagnostics], Resume (only
+          if started before), Stop, Forget (stop and remove the pairing), Status,
+          Send -Action refresh|pause|play|next, Send -Action jump -Row n -Observed t.
+Data: %LOCALAPPDATA%\Parallax\Media\YouTube, for this Windows user only; the pairing
+is sealed with DPAPI. Uses YouTube's unofficial TV remote API, which can change.
+'@
+}
+
+# ------------------------------------------------------------------ locks
+
+function Get-TvMutexName {
+    param([string]$Root)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '|' + [IO.Path]::GetFullPath($Root).ToUpperInvariant()
+        return 'Local\Parallax.YouTube.Tv.' + [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))).Replace('-', '')
+    } finally { $hash.Dispose() }
+}
+function New-TvRunMutex { param([string]$Root); return [Threading.Mutex]::new($false, (Get-TvMutexName $Root)) }
+function New-TvControlMutex { param([string]$Root); return [Threading.Mutex]::new($false, ((Get-TvMutexName $Root) + '.Control')) }
+function Wait-TvMutex {
+    param([Threading.Mutex]$Mutex, [int]$Milliseconds)
+    try { return $Mutex.WaitOne($Milliseconds) } catch [Threading.AbandonedMutexException] { return $true }
+}
+function Test-TvWorkerRunning {
+    param([string]$Root)
+    $mutex = New-TvRunMutex $Root
+    try {
+        if (Wait-TvMutex $mutex 0) { $mutex.ReleaseMutex(); return $false }
+        return $true
+    } finally { $mutex.Dispose() }
+}
+
+# ------------------------------------------------------------------ worker pieces
+
+function Get-TvBackoffMs { param([int]$Failures); return [long]$script:Backoff[[Math]::Min([Math]::Max($Failures, 1), $script:Backoff.Count) - 1] * 1000 }
+
+function Write-TvWorkerLog {
+    param([object]$Worker, [string]$Text)
+    if ($Worker.Diagnostics) { Write-TvDiagnostic $Worker.Root $Text }
+}
+
+function Get-TvEventSummary {
+    # A diagnostics line for one event: names and numbers only, never values.
+    param([object]$TvEvent, [object]$Player, [string]$VideoBefore)
+    $fields = Get-TvEventFields $TvEvent
+    $names = @($fields.Keys | ForEach-Object { Get-TvSafeName $_ }) -join ','
+    $line = 'event ' + (Get-TvSafeName $TvEvent.Name) + ' fields=' + $names
+    if ($fields.ContainsKey('state')) { $line += ' state=' + (Get-TvPlayName $Player.State) }
+    if ($TvEvent.Name -ceq 'nowPlaying' -and $fields.Count -gt 0) {
+        $line += ' ids=' + $Player.Ids.Count + ' video=' + $(if (-not $Player.VideoId) { 'none' } elseif ($Player.VideoId -ceq $VideoBefore) { 'same' } else { 'new' })
+        $up = Get-TvUpNext $Player
+        $line += ' upnext=' + $up.Status + ' list=' + $up.Kind + ' after=' + $up.Total
+    }
+    return $line
+}
+
+function Connect-TvScreen {
+    # Binds one session. A refused token is renewed once (and saved); a second
+    # refusal, or a refused renewal, means pairing again. Returns Session or
+    # Kind: offline, refused, error, pair_again.
+    param([string]$Root, [object]$Pairing)
+    $renewed = $false
+    while ($true) {
+        $session = New-TvSession $Pairing
+        $answer = Invoke-TvHttp (New-TvBindRequest $session)
+        if ($answer.Status -eq 401 -or $answer.Status -eq 403) {
+            if ($renewed) { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'pair_again'; Status = $answer.Status } }
+            $renewed = $true
+            $token = Invoke-TvHttp (New-TvTokenRequest $Pairing.ScreenId)
+            if ($token.Status -eq 0) { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'offline'; Status = 0 } }
+            if ($token.Status -ne 200) {
+                $kind = if ($token.Status -ge 400 -and $token.Status -le 499 -and $token.Status -ne 429) { 'pair_again' } else { 'error' }
+                return [pscustomobject]@{ Session = $null; Events = @(); Kind = $kind; Status = $token.Status }
+            }
+            try { $Pairing.LoungeToken = ConvertFrom-TvTokenAnswer $token.Text } catch { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'pair_again'; Status = 200 } }
+            Save-TvPairing $Root $Pairing
+            continue
+        }
+        if ($answer.Status -ne 200) {
+            $kind = if ($answer.Status -eq 0) { 'offline' } elseif ($answer.Status -ge 400 -and $answer.Status -le 499 -and $answer.Status -ne 429) { 'refused' } else { 'error' }
+            return [pscustomobject]@{ Session = $null; Events = @(); Kind = $kind; Status = $answer.Status }
+        }
+        try { $events = @(Read-TvFrames (New-TvFrameReader) $answer.Text) } catch { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'error'; Status = 200 } }
+        foreach ($item in $events) { Update-TvSession $session $item }
+        if (-not $session.Sid -or -not $session.GSession) { return [pscustomobject]@{ Session = $null; Events = @(); Kind = 'error'; Status = 200 } }
+        return [pscustomobject]@{ Session = $session; Events = $events; Kind = ''; Status = 200 }
+    }
+}
+
+function New-TvWorker {
+    param([string]$Root, [object]$Pairing, [bool]$Diagnostics)
+    return [pscustomobject]@{
+        Root = $Root; Pairing = $Pairing; Diagnostics = $Diagnostics
+        Session = $null; Poll = $null; Player = (New-TvPlayer)
+        State = 'connecting'; Failures = 0; NextAttemptMs = 0L; QuickEnds = 0; Fatal = $false
+        Notice = ''; Observed = 0L; RowsKey = $null; PublishedAt = 0L; LastText = ''
+        Views = [Collections.Generic.List[object]]::new()
+        Titles = @{}
+    }
+}
+
+function Get-TvWorkerState {
+    param([object]$Worker)
+    if ($null -ne $Worker.Session) {
+        if ($Worker.Player.Screen -eq $true) { return 'ready' }
+        if ($Worker.Player.Screen -eq $false) { return 'no_screen' }
+        return 'connecting'
+    }
+    return $Worker.State
+}
+
+function Get-TvCachedTitle {
+    param([object]$Worker, [string]$VideoId)
+    if ($VideoId -and $Worker.Titles.ContainsKey($VideoId)) { return [string]$Worker.Titles[$VideoId].Title }
+    return ''
+}
+
+function Publish-TvWorker {
+    # Writes the snapshot from the worker's picture. A new set of rows gets a new
+    # observed time (later than the last), and is remembered so a row click can
+    # be mapped back to the video it showed.
+    param([object]$Worker, [long]$NowMs = (Get-TvUnixMs))
+    $now = [long][Math]::Floor($NowMs / 1000)
+    $state = Get-TvWorkerState $Worker
+    $notice = $Worker.Notice
+    if ($state -cne 'ready') {
+        if ($notice -cin @('sent', 'queue_changed')) { $notice = '' }
+        $retry = 0L
+        if ($state -cin @('offline', 'error', 'no_screen') -and $null -eq $Worker.Session -and $Worker.NextAttemptMs -gt $NowMs) { $retry = [long][Math]::Ceiling($Worker.NextAttemptMs / 1000) }
+        $valid = if ($state -cin @('stopped', 'not_paired', 'pair_again')) { 0L } else { $now + $script:ValidSeconds }
+        $snapshot = New-TvSnapshot -State $state -ValidUntil $valid -RetryAt $retry -Notice $notice
+        $Worker.RowsKey = $null
+    } else {
+        $player = $Worker.Player
+        $up = Get-TvUpNext $player $script:RowLimit
+        $key = $player.VideoId + '|' + $up.Status + '|' + ($up.Ids -join ',')
+        if ($key -cne $Worker.RowsKey) {
+            $Worker.Observed = [Math]::Max($now, $Worker.Observed + 1)
+            $Worker.RowsKey = $key
+            $Worker.Views.Add([pscustomobject]@{ Observed = $Worker.Observed; Ids = $up.Ids })
+            while ($Worker.Views.Count -gt 6) { $Worker.Views.RemoveAt(0) }
+        }
+        $titles = [string[]]@($up.Ids | ForEach-Object { Get-TvCachedTitle $Worker $_ })
+        $snapshot = New-TvSnapshot -State ready -Observed $Worker.Observed -ValidUntil ([Math]::Max($now, $Worker.Observed) + $script:ValidSeconds) -Play (Get-TvPlayName $player.State) `
+            -PositionMs (Get-TvPositionMs $player $NowMs) -PositionAtMs $NowMs -DurationMs $player.DurationMs -UpNext $up.Status -List $up.Kind -Total $up.Total `
+            -Notice $notice -CurrentTitle (Get-TvCachedTitle $Worker $player.VideoId) -Titles $titles
+    }
+    Publish-TvSnapshot $Worker.Root $snapshot
+    $Worker.PublishedAt = $NowMs
+    $Worker.Notice = ''
+    $Worker.Player.Changed = $false
+}
+
+function Update-TvTitle {
+    # Looks up at most one missing title (the current video first, then the
+    # shown rows). Returns $true when a new title arrived.
+    param([object]$Worker, [long]$NowMs = (Get-TvUnixMs))
+    if ((Get-TvWorkerState $Worker) -cne 'ready') { return $false }
+    $player = $Worker.Player
+    $wanted = @($player.VideoId) + @((Get-TvUpNext $player $script:RowLimit).Ids)
+    foreach ($id in $wanted) {
+        if (-not $id) { continue }
+        if ($Worker.Titles.ContainsKey($id)) {
+            $held = $Worker.Titles[$id]
+            if ($held.Title -or $held.RetryAt -gt $NowMs) { continue }
+        }
+        if ($Worker.Titles.Count -ge $script:TitleLimit) { $Worker.Titles.Clear() }
+        $answer = Invoke-TvHttp (New-TvTitleRequest $id) -TimeoutSeconds 5 -Limit 65536
+        $title = if ($answer.Status -eq 200) { ConvertFrom-TvTitleAnswer $answer.Text } else { '' }
+        $retry = if ($title) { 0L } elseif ($answer.Status -in @(401, 403, 404)) { $NowMs + $script:TitleMissingMs } else { $NowMs + $script:TitleRetryMs }
+        $Worker.Titles[$id] = [pscustomobject]@{ Title = $title; RetryAt = $retry }
+        return [bool]$title
+    }
+    return $false
+}
+
+function Invoke-TvAction {
+    # Sends one request's command on the listening session, once. Returns the
+    # notice to show. A jump names a row of a snapshot this worker published; the
+    # video it showed is looked up in the TV's current list.
+    param([object]$Worker, [object]$Request)
+    if ($null -eq $Worker.Session -or $null -eq $Worker.Poll) { return 'not_connected' }
+    $name = $Request.Kind
+    $fields = [ordered]@{}
+    if ($name -ceq 'refresh') { $name = 'getNowPlaying' }
+    elseif ($name -ceq 'jump') {
+        $view = @($Worker.Views | Where-Object { $_.Observed -eq $Request.Observed }) | Select-Object -Last 1
+        if ($null -eq $view -or $Request.Row -gt $view.Ids.Count) { Write-TvWorkerLog $Worker 'request jump: not a shown queue'; return 'queue_changed' }
+        $target = $view.Ids[$Request.Row - 1]
+        $index = [Array]::IndexOf($Worker.Player.Ids, $target)
+        if ($index -lt 0) { Write-TvWorkerLog $Worker 'request jump: no longer listed'; return 'queue_changed' }
+        $name = 'setPlaylist'
+        $fields['videoId'] = $target
+        $fields['currentTime'] = '0'
+        $fields['currentIndex'] = [string]$index
+        # The playing list by its id when known (a Mix keeps going from there),
+        # otherwise the list itself.
+        if ($Worker.Player.ListId) { $fields['listId'] = $Worker.Player.ListId }
+        else { $fields['videoIds'] = $Worker.Player.Ids -join ',' }
+    }
+    $answer = Invoke-TvHttp (New-TvCommandRequest $Worker.Session $name $fields) -TimeoutSeconds 10
+    $detail = if ($Request.Kind -ceq 'jump') { ' row=' + $Request.Row + ' index=' + $fields['currentIndex'] + ' by=' + $(if ($fields.Contains('listId')) { 'list' } else { 'ids' }) } else { '' }
+    Write-TvWorkerLog $Worker ('command ' + $name + $detail + ' http=' + $answer.Status)
+    if ($answer.Status -ne 200) { return 'failed' }
+    if ($name -ceq 'getNowPlaying') { return '' }
+    return 'sent'
+}
+
+function Close-TvWorkerSession {
+    param([object]$Worker, [string]$State)
+    Close-TvPoll $Worker.Poll
+    $Worker.Poll = $null
+    $Worker.Session = $null
+    $Worker.State = $State
+}
+
+function Step-TvWorker {
+    # One pass: connect when due, read what arrived, take a request, look up a
+    # title, and publish when anything changed. Waits at most about $StepMs.
+    param([object]$Worker, [int]$StepMs = 250, [object]$Owner = $null)
+    $before = Get-TvWorkerState $Worker
+    $publish = $false
+    if ($null -eq $Worker.Session) {
+        $request = Read-TvRequest $Worker.Root
+        if ($null -ne $request) { $Worker.Notice = 'not_connected'; $publish = $true; Write-TvWorkerLog $Worker ('request ' + $request.Kind + ': not connected') }
+        if ((Get-TvUnixMs) -lt $Worker.NextAttemptMs) {
+            if ($publish -or (Get-TvUnixMs) - $Worker.PublishedAt -ge $script:HeartbeatMs) { Publish-TvWorker $Worker }
+            $null = Wait-MediaOwnerExit $Owner $StepMs
+            return
+        }
+        $connected = Connect-TvScreen $Worker.Root $Worker.Pairing
+        if ($null -eq $connected.Session) {
+            $Worker.Failures = [Math]::Min($Worker.Failures + 1, 50)
+            Write-TvWorkerLog $Worker ('bind failed: ' + $connected.Kind + ' http=' + $connected.Status + ' failures=' + $Worker.Failures)
+            if ($connected.Kind -ceq 'pair_again') { $Worker.State = 'pair_again'; $Worker.Fatal = $true; Publish-TvWorker $Worker; return }
+            $Worker.State = if ($connected.Kind -ceq 'offline') { 'offline' } else { 'error' }
+            $Worker.NextAttemptMs = (Get-TvUnixMs) + (Get-TvBackoffMs $Worker.Failures)
+            Publish-TvWorker $Worker
+            return
+        }
+        # A fresh session starts from a fresh picture: nothing from the old one is
+        # shown as if it were still true.
+        $Worker.Session = $connected.Session
+        $Worker.Player = New-TvPlayer
+        $Worker.QuickEnds = 0
+        foreach ($item in $connected.Events) { $was = $Worker.Player.VideoId; Merge-TvEvent $Worker.Player $item; Write-TvWorkerLog $Worker (Get-TvEventSummary $item $Worker.Player $was) }
+        Write-TvWorkerLog $Worker ('bound: events=' + @($connected.Events).Count + ' screen=' + $(if ($null -eq $Worker.Player.Screen) { 'unknown' } else { [string]$Worker.Player.Screen }))
+        try { $Worker.Poll = Open-TvPoll $Worker.Session }
+        catch { Close-TvWorkerSession $Worker 'offline'; $Worker.Failures++; $Worker.NextAttemptMs = (Get-TvUnixMs) + (Get-TvBackoffMs $Worker.Failures); Publish-TvWorker $Worker; return }
+        # Asks what is playing; changes nothing on the TV.
+        $null = Invoke-TvAction $Worker ([pscustomobject]@{ Kind = 'refresh'; Row = 0; Observed = 0 })
+        Publish-TvWorker $Worker
+        return
+    }
+
+    $step = Step-TvPoll $Worker.Poll $StepMs
+    foreach ($item in $step.Events) {
+        Update-TvSession $Worker.Session $item
+        $was = $Worker.Player.VideoId
+        Merge-TvEvent $Worker.Player $item
+        if ($item.Name -cnotin @('noop', 'c', 'S')) { $Worker.Failures = 0 }
+        Write-TvWorkerLog $Worker (Get-TvEventSummary $item $Worker.Player $was)
+    }
+    if ($Worker.Player.Gone) {
+        # The screen left (TV app closed, TV off, or a cast took over): rejoin
+        # later, never in a tight loop.
+        $Worker.Player.Gone = $false
+        Close-TvWorkerSession $Worker 'no_screen'
+        $Worker.Failures = [Math]::Min($Worker.Failures + 1, 50)
+        $Worker.NextAttemptMs = (Get-TvUnixMs) + [Math]::Max(10000, (Get-TvBackoffMs $Worker.Failures))
+        Write-TvWorkerLog $Worker ('screen left; rejoin in ' + [int](($Worker.NextAttemptMs - (Get-TvUnixMs)) / 1000) + ' s')
+        Publish-TvWorker $Worker
+        return
+    }
+    if ($step.Ended) {
+        $openedAt = $Worker.Poll.OpenedAt
+        Close-TvPoll $Worker.Poll
+        $Worker.Poll = $null
+        Write-TvWorkerLog $Worker ('poll ended: ' + $step.Kind + ' http=' + $step.Status)
+        if ($step.Kind -cin @('ended', 'quiet')) {
+            # A normal end: listen again at once, unless it keeps ending at once.
+            if ((Get-TvUnixMs) - $openedAt -lt 2000) { $Worker.QuickEnds++ } else { $Worker.QuickEnds = 0 }
+            if ($Worker.QuickEnds -lt 3) {
+                try { $Worker.Poll = Open-TvPoll $Worker.Session } catch { $Worker.Poll = $null }
+            }
+            if ($null -eq $Worker.Poll) {
+                Close-TvWorkerSession $Worker 'error'
+                $Worker.Failures = [Math]::Min($Worker.Failures + 1, 50)
+                $Worker.NextAttemptMs = (Get-TvUnixMs) + (Get-TvBackoffMs $Worker.Failures)
+            }
+        } elseif ($step.Kind -ceq 'http' -and $step.Status -in @(400, 401, 403, 404, 410)) {
+            # The session is over (expired, or its token refused): bind again now
+            # the first time, after a wait when it repeats.
+            Close-TvWorkerSession $Worker 'connecting'
+            $Worker.NextAttemptMs = if ($Worker.Failures -gt 0) { (Get-TvUnixMs) + (Get-TvBackoffMs $Worker.Failures) } else { 0L }
+            $Worker.Failures = [Math]::Min($Worker.Failures + 1, 50)
+        } else {
+            Close-TvWorkerSession $Worker $(if ($step.Kind -ceq 'offline') { 'offline' } else { 'error' })
+            $Worker.Failures = [Math]::Min($Worker.Failures + 1, 50)
+            $Worker.NextAttemptMs = (Get-TvUnixMs) + (Get-TvBackoffMs $Worker.Failures)
+        }
+        $publish = $true
+    }
+    $request = Read-TvRequest $Worker.Root
+    if ($null -ne $request) {
+        $Worker.Notice = Invoke-TvAction $Worker $request
+        $publish = $true
+    }
+    if (Update-TvTitle $Worker) { $publish = $true }
+    if ($publish -or $Worker.Player.Changed -or (Get-TvWorkerState $Worker) -cne $before -or (Get-TvUnixMs) - $Worker.PublishedAt -ge $script:HeartbeatMs) { Publish-TvWorker $Worker }
+}
+
+function Invoke-TvRun {
+    # The worker. -UntilMs is for tests: it ends the run like Stop does.
+    param([string]$Root, [string]$Launch = '', [string]$Lease = '', [switch]$WithDiagnostics, [long]$UntilMs = 0, [int]$StepMs = 250)
+    $owner = Open-MediaOwner $Lease
+    if ($owner -is [bool]) { return }
+    $control = New-TvControlMutex $Root
+    $controlOwned = $false
+    $mutex = New-TvRunMutex $Root
+    $owned = $false
+    $worker = $null
+    $ownerGone = $false
+    try {
+        $controlOwned = Wait-TvMutex $control 10000
+        if (-not $controlOwned) { return }
+        $owned = Wait-TvMutex $mutex 0
+        if (-not $owned) { return }
+        # A child that starts after Stop or Forget, or after a newer launch, does nothing.
+        if (Test-TvStop $Root) { return }
+        if ($Launch -and -not (Test-TvLaunchId $Root $Launch)) { return }
+        $control.ReleaseMutex(); $controlOwned = $false
+        $pairing = Read-TvPairing $Root
+        if ($null -eq $pairing) { Publish-TvSnapshot $Root (New-TvSnapshot -State not_paired); return }
+        $worker = New-TvWorker $Root $pairing ([bool]$WithDiagnostics)
+        Write-TvWorkerLog $worker 'worker started'
+        # A request left from before this worker started is never acted on.
+        $null = Read-TvRequest $Root -Now 0
+        Publish-TvWorker $worker
+        while (-not (Test-TvStop $Root)) {
+            if ($UntilMs -gt 0 -and (Get-TvUnixMs) -ge $UntilMs) { break }
+            if ($null -ne $owner -and $owner.HasExited) { $ownerGone = $true; break }
+            Step-TvWorker $worker $StepMs $owner
+            if ($worker.Fatal) { break }
+        }
+    } finally {
+        if ($null -ne $worker) {
+            if ($null -ne $worker.Session) {
+                # Leave politely; a failure here changes nothing.
+                $null = Invoke-TvHttp (New-TvLeaveRequest $worker.Session) -TimeoutSeconds 5
+            }
+            Close-TvPoll $worker.Poll
+            Write-TvWorkerLog $worker ('worker ended' + $(if ($ownerGone) { ': Rainmeter exited' } else { '' }))
+            # When Rainmeter is gone the snapshot is left as is: intent is kept and
+            # the next skin load resumes. A fatal state stays published.
+            if (-not $ownerGone -and -not $worker.Fatal) { try { Publish-TvSnapshot $Root (New-TvSnapshot -State stopped) } catch {} }
+        }
+        if ($owned) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+        if ($controlOwned) { $control.ReleaseMutex() }
+        $control.Dispose()
+        if ($owner) { $owner.Dispose() }
+    }
+}
+
+# ------------------------------------------------------------------ lifecycle
+
+function Start-TvBackground {
+    param([string]$Root, [bool]$WithDiagnostics)
+    $hostPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if ($script:ProviderPath.Contains('"') -or $Root.Contains('"')) { throw 'Unsupported helper path.' }
+    $launch = New-TvLaunchId $Root
+    $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $script:ProviderPath + '" -Command Run -Quiet -LaunchId ' + $launch + ' -DataRoot "' + $Root + '"'
+    if ($WithDiagnostics) { $arguments += ' -Diagnostics' }
+    # Bound to the Rainmeter that asked for it (none from a shell), and started
+    # outside the skin folder so it can never hold the skin open.
+    $lease = Get-MediaOwnerLease
+    if ($lease) { $arguments += ' -OwnerLease ' + $lease }
+    $null = Start-Process -FilePath $hostPath -ArgumentList $arguments -WorkingDirectory $Root -WindowStyle Hidden -PassThru
+}
+
+function Stop-TvWorker {
+    # Leaves a stop barrier and waits for a running worker to end. Returns
+    # whether it did. Caller holds the control lock.
+    param([string]$Root)
+    Request-TvStop $Root
+    Set-TvIntent $Root $false
+    $mutex = New-TvRunMutex $Root
+    try {
+        if (-not (Wait-TvMutex $mutex 20000)) { return $false }
+        $mutex.ReleaseMutex()
+        return $true
+    } finally { $mutex.Dispose() }
+}
+
+function Get-TvPairingCode {
+    param([string]$Text)
+    $digits = ($Text -replace '[\s-]', '')
+    if ($digits -cnotmatch '\A[0-9]{6,20}\z') { throw 'Type the digits shown under Link with TV code.' }
+    return $digits
+}
+
+function Show-TvStatus {
+    # Counts and states only: no titles or ids reach the console.
+    param([string]$Root)
+    $fields = $null
+    try { $fields = Read-TvSnapshotFields $Root } catch {}
+    if ($null -eq $fields) { Write-Output 'No TV snapshot yet.'; return }
+    $now = Get-TvUnixTime
+    $titled = @($fields.Keys | Where-Object { $_ -cmatch '\Atitle[0-9]+\z' -and $fields[$_] }).Count
+    Write-Output ('state={0} play={1} upnext={2} list={3} after={4} rows={5} titled={6} current_title={7} notice={8}' -f $fields['state'], $fields['play'], $fields['upnext'], $fields['list'], $fields['total'], $fields['count'], $titled, $(if ($fields['current_title']) { 'yes' } else { 'no' }), $fields['notice'])
+    $observed = [long]$fields['observed']
+    if ($observed -gt 0) { Write-Output ('observed={0} ({1} s ago)' -f $observed, ($now - $observed)) }
+    if ([long]$fields['valid_until'] -gt 0 -and [long]$fields['valid_until'] -lt $now) { Write-Output 'The snapshot is out of date: the worker is not running.' }
+    Write-Output ('worker running: ' + (Test-TvWorkerRunning $Root))
+}
+
+function Invoke-TvCommand {
+    if ($Command -eq 'Help') { Show-TvHelp; return }
+    if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1 to run TvProvider.ps1.' }
+    if (-not $DataRoot) { $DataRoot = Get-TvDataRoot }
+    if ($Command -in @('Send', 'Status', 'Resume')) {
+        # Passive: no folder creation, ACL change, network or pairing read.
+        $candidate = Resolve-TvPrivatePath $DataRoot
+        if (-not [IO.Directory]::Exists($candidate)) { if ($Command -ne 'Resume' -and -not $Quiet) { Write-Output 'No TV is paired.' }; return }
+        if ($Command -eq 'Status') { Show-TvStatus $candidate; return }
+        if ($Command -eq 'Send') {
+            if ((Test-TvStop $candidate) -or -not (Test-TvWorkerRunning $candidate)) { if (-not $Quiet) { Write-Output 'The TV worker is not running.' }; return }
+            Write-TvRequest $candidate $Action -Row $Row -Observed $Observed
+            return
+        }
+        if (-not (Test-TvIntent $candidate) -or (Test-TvStop $candidate) -or -not (Test-TvPaired $candidate)) { return }
+    }
+    $DataRoot = Initialize-TvPrivateDirectory $DataRoot
+    if ($Command -eq 'Run') {
+        # Never keep the skin folder as the working directory.
+        [Environment]::CurrentDirectory = $DataRoot
+        Set-Location -LiteralPath $DataRoot
+        Invoke-TvRun $DataRoot -Launch $LaunchId -Lease $OwnerLease -WithDiagnostics:$Diagnostics
+        return
+    }
+    $screen = $null
+    if ($Command -eq 'Pair') {
+        # The code is read and sent before any lock is taken: a slow answer must
+        # not hold up Stop.
+        $typed = $Code
+        if (-not $typed) {
+            if ($Quiet) { throw 'Pair needs -Code when quiet.' }
+            Show-TvHelp
+            $typed = Read-Host 'TV code'
+        }
+        $answer = Invoke-TvHttp (New-TvPairRequest (Get-TvPairingCode $typed))
+        if ($answer.Status -ne 200) { throw ('pairing did not work (HTTP {0}). Get a fresh code on the TV and try again.' -f $answer.Status) }
+        $screen = ConvertFrom-TvPairAnswer $answer.Text
+    }
+    $control = New-TvControlMutex $DataRoot
+    $controlOwned = $false
+    try {
+        $controlOwned = Wait-TvMutex $control 10000
+        if (-not $controlOwned) { throw 'Another TV worker action is still running.' }
+        switch ($Command) {
+            'Pair' {
+                if (-not (Stop-TvWorker $DataRoot)) { throw 'The running TV worker did not stop.' }
+                Save-TvPairing $DataRoot (New-TvPairing -ScreenId $screen.ScreenId -LoungeToken $screen.LoungeToken -Name $screen.Name)
+                $screen = $null
+                if (-not $Quiet) { Write-Output 'Paired with your TV.' }
+                if ($NoStart) { Publish-TvSnapshot $DataRoot (New-TvSnapshot -State stopped); return }
+                Set-TvIntent $DataRoot $true
+                Clear-TvStop $DataRoot
+                Publish-TvSnapshot $DataRoot (New-TvSnapshot -State connecting -ValidUntil ((Get-TvUnixTime) + 150))
+                Start-TvBackground $DataRoot ([bool]$Diagnostics)
+                if (-not $Quiet) { Write-Output 'The TV worker is starting in the background.' }
+            }
+            { $_ -in @('Start', 'Resume') } {
+                if (-not (Test-TvPaired $DataRoot)) {
+                    Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired)
+                    if (-not $Quiet) { Write-Output 'No TV is paired. Run -Command Pair first.' }
+                    return
+                }
+                if ($Command -eq 'Resume' -and (-not (Test-TvIntent $DataRoot) -or (Test-TvStop $DataRoot))) { return }
+                if ($Command -eq 'Start') { Set-TvIntent $DataRoot $true }
+                if (Test-TvWorkerRunning $DataRoot) { if (-not $Quiet) { Write-Output 'The TV worker is already running.' }; return }
+                if ($Command -eq 'Start') { Clear-TvStop $DataRoot }
+                Start-TvBackground $DataRoot ([bool]$Diagnostics)
+                if (-not $Quiet) { Write-Output 'The TV worker is starting in the background.' }
+            }
+            'Stop' {
+                if (-not (Stop-TvWorker $DataRoot)) { throw 'The TV worker is busy. Try Stop again.' }
+                if (Test-TvPaired $DataRoot) { Publish-TvSnapshot $DataRoot (New-TvSnapshot -State stopped) }
+                else { Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired) }
+                if (-not $Quiet) { Write-Output 'Stopped.' }
+            }
+            'Forget' {
+                if (-not (Stop-TvWorker $DataRoot)) { throw 'The TV worker is busy. Try Forget again.' }
+                foreach ($name in @('pairing.dpapi', 'tv.request', 'launch.id', 'events.log', 'events.old.log')) { $null = Remove-TvFile $DataRoot $name }
+                Publish-TvSnapshot $DataRoot (New-TvSnapshot -State not_paired)
+                if (-not $Quiet) { Write-Output 'The TV pairing and local TV data were removed. You can also remove Parallax under Linked devices in the TV''s YouTube settings.' }
+            }
+        }
+    } finally {
+        if ($controlOwned) { $control.ReleaseMutex() }
+        $control.Dispose()
+    }
+}
+
+# Dot-sourcing is test-only: it defines functions and reads nothing.
+if ($MyInvocation.InvocationName -ne '.') {
+    try { Invoke-TvCommand }
+    catch {
+        if (-not $Quiet) { Write-Output ('The TV worker could not finish: ' + $_.Exception.Message) }
+        exit 1
+    }
+}

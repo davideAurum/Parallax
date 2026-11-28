@@ -53,9 +53,10 @@ $script:TvStandInServer = {
     }
     function Push-Events([object[]]$Events) {
         if ($Events.Count -eq 0) { return }
-        $frame = New-Frame $Events
         $live = @($polls | Where-Object { $_.Sid -ceq $State.Sid })
+        # Held (and numbered only when sent) until a stream is open.
         if ($live.Count -eq 0) { foreach ($e in $Events) { $null = $State.Backlog.Add($e) }; return }
+        $frame = New-Frame $Events
         foreach ($poll in $live) { try { Send-Chunk $poll $frame } catch {} }
     }
     function Close-Polls {

@@ -280,6 +280,31 @@ script (or our plugin) started by the click could bring the YouTube window
 forward; if YouTube is not the front tab, selecting the tab through UI Automation
 is possible in principle and untried.
 
+## Three-frame preview built (2026-11-27)
+
+The user asked to see it. `MediaCoverPreview=1` (default 0, no setting yet) loads
+`VideoPreview/VideoPreview1.inc` and `VideoPreview.lua`: the id from the player
+plugin's cover address, `mq1`..`mq3.jpg` fetched once per video with `WebParser`,
+cycled once a second over the cover while a YouTube video plays; paused, the
+normal cover. No click action yet.
+
+Checked: `test_skin_contract.py` 41 of 41, idle contract, static validation,
+variants, repaint rule. In the developer copy (live video switched off there):
+the three frames downloaded and the cover area cycled through 3 distinct
+pictures. Untried: pause, a change of video, a video without frames, one column.
+
+### Moving previews
+
+The user expects these hold what they really want. Two kinds exist, both only
+behind **signed** addresses found in YouTube's own page data (the unsigned form
+returns 404, checked): an animated WebP of a few seconds (`an_webp`, listed for
+some videos in recommendation lists), and **storyboards**, sprite sheets of stills
+every few seconds through the whole video (the seek-bar previews). Reading them
+needs something inside the browser, such as an extension passing on data the page
+already has; fetching YouTube's pages ourselves is automated access its terms do
+not allow. Storyboards could show the part now playing. Rainmeter is not known to
+animate WebP; sprite sheets it can crop. Not tried.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

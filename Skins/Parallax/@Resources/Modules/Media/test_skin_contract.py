@@ -1365,6 +1365,25 @@ class SkinContractTests(unittest.TestCase):
                      '[MeterVideoCoverBack]','Hidden=1'):
             self.assertIn(line,on)
 
+    def test_cover_preview_loads_only_when_on(self):
+        # MediaCoverPreview=0 (shipped) requests nothing; 1 adds three downloads
+        # that stay off until a video is named, and one hidden image in the mask.
+        entry=[line for line in source_lines(ROOT/'Media'/'Media.ini') if not line.startswith(';')]
+        self.assertIn('MediaCoverPreview=0',entry)
+        include='@Include26=#@#Modules\\Media\\VideoPreview\\VideoPreview#MediaCoverPreview#.inc'
+        self.assertIn(include,entry)
+        self.assertNotIn(include,source_lines(ROOT/'Media'/'Setup.ini'))
+        folder=RESOURCES/'Modules'/'Media'/'VideoPreview'
+        off=[line for line in source_lines(folder/'VideoPreview0.inc') if line.strip() and not line.startswith(';')]
+        self.assertEqual(off,[])
+        on=source_lines(folder/'VideoPreview1.inc')
+        self.assertEqual(on.count('Disabled=1'),3)
+        self.assertEqual(on.count('Measure=WebParser'),3)
+        for line in ('PlayerType=CoverWebAddress','Container=MeterCoverMask','Hidden=1','UpdateDivider=-1'):
+            self.assertIn(line,on)
+        script=(folder/'VideoPreview.lua').read_text(encoding='utf-8')
+        self.assertIn("'https://i.ytimg.com/vi/' .. id .. '/mq' .. frame .. '.jpg'",script)
+
     def test_geometry_names_the_content_right_edge_once(self):
         # ContentX+ContentWidth cancels to MediaContentRight. Rainmeter stores
         # variables fully expanded, so the long form multiplied Media's load

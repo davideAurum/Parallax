@@ -70,6 +70,20 @@ Memory is in line with Media's other helpers, so the script host stays. Not yet
 run with a picture showing; `Stop` sent before the worker has started up is lost,
 which stage 3's start/stop handling has to cover.
 
+### With picture-in-picture, 60 s over the developer copy
+
+The worker held Rainmeter's real owner lease; a script watched it from outside.
+
+| Case | Result |
+| --- | --- |
+| Appeared | 1.1 s into the watch, with PiP already open. |
+| Window order and place | Never behind the panel or off its 4 px offset (114 looks). |
+| Stop | Ended it; exit 0, nothing left running. |
+| Load while showing | 0.53% of one core; 91 MB working set, 74 MB private. |
+| Picture changing | **Only 10 of 113 looks**, against 53 of 53 for the trial helper. Whether the video was paused or still is not known. |
+
+The panel was not dragged and PiP was not closed.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

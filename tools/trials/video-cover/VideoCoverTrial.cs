@@ -28,7 +28,6 @@ static class Native
     [DllImport("dwmapi")] public static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
     [DllImport("dwmapi")] public static extern int DwmUnregisterThumbnail(IntPtr thumb);
     [DllImport("dwmapi")] public static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref PROPS props);
-    [DllImport("dwmapi")] public static extern int DwmQueryThumbnailSourceSize(IntPtr thumb, out SIZE size);
     [DllImport("user32")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dstDc, ref POINT dst, ref SIZE size, IntPtr srcDc, ref POINT src, int key, ref BLEND blend, int flags);
     [DllImport("user32")] public static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
@@ -124,10 +123,17 @@ class Thumb : IDisposable
 {
     IntPtr id;
     public readonly int Error;
-    public Thumb(IntPtr dest, IntPtr src) { Error = Native.DwmRegisterThumbnail(dest, src, out id); }
+    readonly IntPtr source;
+    Size last;
+    public Thumb(IntPtr dest, IntPtr src) { source = src; Error = Native.DwmRegisterThumbnail(dest, src, out id); }
+    // The client area, which Source below is measured in. DwmQueryThumbnailSourceSize
+    // reports the whole window until ClientOnly is set. A minimized window has
+    // no client area, so the size from before is kept.
     public Size SourceSize()
     {
-        Native.SIZE s; Native.DwmQueryThumbnailSourceSize(id, out s); return new Size(s.W, s.H);
+        Native.RECT r;
+        if (!Native.IsIconic(source) && Native.GetClientRect(source, out r) && r.W > 0) last = new Size(r.W, r.H);
+        return last;
     }
     // crop: the video's rectangle as fractions of the source. fill=true crops it
     // to a square (what PreserveAspectRatio=2 does); false letterboxes it.

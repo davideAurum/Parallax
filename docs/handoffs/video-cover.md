@@ -1,7 +1,7 @@
 # Handoff: can Media's cover mirror the video? (2026-11-27)
 
-**Status: preliminary. The on-screen trials have not run yet**, so there is no
-final go/no-go. Casts to a TV are out of scope (the picture exists only on the TV).
+**Status: preliminary. The browser trial has not run yet**, so there is no final
+go/no-go. Casts to a TV are out of scope (the picture exists only on the TV).
 
 ## Leaning so far
 
@@ -18,6 +18,20 @@ either way.
 | Compilers present | No Visual Studio, MSVC, Windows SDK, CMake, Rust or GCC. .NET SDK 10.0.404 and .NET Framework `csc`/`ilasm` are present. |
 | Rainmeter's skin windows (read-only) | Layered windows (`WS_EX_LAYERED`), not topmost. Rainmeter 4.5.28. |
 | Saved cover files (size only) | The player's `cover.png` was 300x300 at the time; what it was playing was not checked, so YouTube's size is unverified. |
+
+### Test-window trial (our own animated window, run twice, user approved)
+
+| Case | Result |
+| --- | --- |
+| Thumbnail on a layered window, as Rainmeter's skins are | Registers and shows, also over fully transparent pixels and across 20 repaints. |
+| Source covered, or mostly offscreen | Keeps updating. |
+| Source minimized | Picture stays on screen but is frozen. |
+| Source resized | Follows after the crop is applied again. |
+| Square cover, 16:9 source | Both centre crop and letterbox draw and update; the look was not inspected. |
+| Load | `dwm.exe` rose about 3% of one core and under 1% GPU with two 300 px thumbnails of a 10 fps source. One 8 s sample each on a desktop in use, so rough. |
+
+This is an ordinary window. A browser may stop drawing when covered, so these
+rows say nothing yet about YouTube.
 
 ## Read in sources, not tried
 
@@ -64,8 +78,8 @@ either way.
 
 ## Unverified
 
-Whether a thumbnail shows on a layered window; behaviour covered, minimized,
-resized and restored; CPU/GPU cost; PiP window detection; DRM video (a black
+A real browser or Rainmeter skin window: behaviour covered, minimized, resized
+and restored; CPU/GPU cost with real video; PiP window detection; DRM video (a black
 picture is likely); effect on this hybrid laptop's discrete GPU; Edge and
 Firefox.
 

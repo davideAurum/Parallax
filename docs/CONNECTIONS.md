@@ -20,7 +20,7 @@ The panel uses no network, account or third-party plugin of its own. Help opens 
 
 User request, 2026-11-25: one place, reached from Global Settings, for what Parallax connects to. Spotify is the only account. The rest (Spotify detection, WebNowPlaying, HWiNFO, the update check) needs no sign-in, so the panel is named Connections rather than Accounts.
 
-`Parallax\Connections\Connections.ini` is its own small panel (two columns, 416 logical px: 456 × 424 at the default size) because Global Settings is already 997 px tall, which fills a 1080-pixel screen at 100%. It opens from **Connections** beside Global Settings' layout summary or in its context menu, from **Spotify sign-in: Connections** in Media settings, and from the queue drawer where it asks for a sign-in ([Media](modules/Media.md#never-started-helpers)). The first time, it opens near the middle of the primary screen; Rainmeter remembers where it is moved. The cross closes only this panel.
+`Parallax\Connections\Connections.ini` is its own small panel (two columns, 428 logical px: 456 × 424 at the default size) because Global Settings is already 997 px tall, which fills a 1080-pixel screen at 100%. It opens from **Connections** beside Global Settings' layout summary or in its context menu, from **Spotify sign-in: Connections** in Media settings, and from the queue drawer where it asks for a sign-in ([Media](modules/Media.md#never-started-helpers)). The first time, it opens near the middle of the primary screen; Rainmeter remembers where it is moved. The cross closes only this panel.
 
 ## Accounts
 

@@ -1,5 +1,6 @@
-// Reads the few page elements the trial needs into a plain object. Every selector here is from
-// memory and unverified until the live run; the census in the report shows which ones matched.
+// Reads the few page elements the trial needs into a plain object. The selectors were written from
+// memory and only some have been seen to match (docs/handoffs/youtube-upnext.md); the census in the
+// report shows which ones did.
 (function (root) {
   'use strict';
   const parseVideoRef = root.PlxUpNext ? root.PlxUpNext.parseVideoRef : require('./extract.js').parseVideoRef;

@@ -1,7 +1,8 @@
-# YouTube Up next: trial write-up (draft)
+# YouTube Up next: trial write-up
 
 Goal `youtube-playback`, stage 1, lane `upnext-trial`. Live runs of 2026-11-27,
-Chrome 158 on this PC. **Go/no-go: open.**
+Chrome 158 on this PC. **Go for local playback, with conditions; no queue during
+a Chrome cast.** See [Decision](#decision).
 
 Trial code and steps: [tools/trials/youtube/upnext](../../tools/trials/youtube/upnext/README.md).
 
@@ -87,19 +88,66 @@ console window, how an unpacked extension's id stays fixed for
 `allowed_origins`, and whether a non-admin helper can listen on `127.0.0.1` with
 .NET's HTTP listener.
 
-## Open questions for the live run
+The user has approved building the extension plus a small local helper. **Which
+route is not decided:** ask at stage 4, since A needs an `HKCU` registry value.
 
-- Do the selectors match, and if not, what does the report's `census` and
-  `childTags` show instead?
-- Does the panel follow shuffle, queue edits and loop, and does it agree with
-  what actually plays?
-- Does a background tab update its list, or only once it is in front? This
-  decides whether any delivery route can stay current.
-- While casting, does the page still hold a correct list?
-- Is the page-script probe needed, or is the DOM enough? Drop it if it is.
+## Casting from Chrome (M2)
+
+The user's observations during Chrome casts of the same day. Where a "list" is
+named in the second case, it is the Mix list from an earlier extension report.
+Whether the popup reads anything on a casting tab was not recorded.
+
+- **First cast:** the TV showed no up-next list. The Chrome page showed one, but
+  it was not what the TV was playing from.
+- **A stale tab reconnected to the TV**, in order:
+  1. The TV played the list's second entry.
+  2. After Next in the tab, the TV played the third entry. The user then said the
+     tab had moved on and the TV followed only once he pressed play again, so
+     this match included a manual resync.
+  3. A song ended untouched: the TV started the next listed entry, and the tab
+     did not advance.
+  4. At the following change, untouched, the TV played the Mix's first song
+     instead of the listed next entry.
+
+The page and the TV drift apart, so the page's list cannot be shown as the TV's
+up next. **User decision:** a Chrome cast shows what is playing and the
+controls, with no queue; the goal's primary endpoint was reworded to allow it.
+
+## Checked and not checked (M2)
+
+| Item | State |
+| --- | --- |
+| Extension loads with no permissions and produces its report | seen working (Mix, end of playlist) |
+| Panel items, Next button, player order, page data | seen to agree, as in the M1 table |
+| Casting tab | the user's observations above; not a popup reading |
+| Add to queue, remove, reorder (the `queue` source) | **not checked**; its markers are still guesses |
+| Shuffle, loop | **not checked** |
+| Ads | **not checked** |
+| List changes while the tab is in the background | **not checked** |
+| Miniplayer, Autoplay off | **not checked** |
+| The in-page navigation events and the autoplay switch selector | **not checked** (no result records them) |
+| Detecting from the page that it is casting | **not checked** |
+| Native messaging or loopback delivery | not built or tried; documentation only |
+
+The page-script probe ran and agreed with the page, but in every case seen the
+panel or the Next button already had the answer. Stage 4 can start without it
+and add it back only if a case needs it.
 
 ## Decision
 
-Open. A go needs M1 reading correctly for a playlist, a Mix and a single video,
-`unavailable` rather than a wrong list where it fails, and an acceptable answer
-for the background-tab case.
+**Go** for stage 4's Up next on **local playback**: playlist, Mix and single
+video. **No-go** for Up next from the page during a Chrome cast.
+
+This go is weaker than the draft's own bar, which asked for a background-tab
+answer first. It rests on one Mix and one playlist end read by the extension,
+plus equivalent page reads, on one PC. Conditions for stage 4:
+
+1. **First, the background tab.** Music usually plays in a tab that is not in
+   front. If the page stops updating its list there, revisit this go before
+   building a helper.
+2. **Show no queue while casting.** The helper path needs a tested way to know
+   (the report records the remote overlay and whether the local video has a
+   source; neither has been checked on a casting tab).
+3. Before shipping: queue edits, shuffle and ads checked. Until then, show
+   `unavailable` where the reading cannot be confirmed.
+4. Ask the user for the delivery route, and for how the extension is installed.

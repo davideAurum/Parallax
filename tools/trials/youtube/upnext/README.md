@@ -5,9 +5,10 @@ one question: can an extension read what the watch page will play next? Nothing
 here ships, and nothing connects to Rainmeter. Results go in
 [youtube-upnext.md](../../../../docs/handoffs/youtube-upnext.md).
 
-**Not yet run against YouTube.** Every YouTube selector, event name, player
-method and data field in it was written from memory. Expect something to read
-`unavailable` or look wrong on the first try; the report is how it gets fixed.
+**Only partly tried against YouTube.** The names in it were written from memory;
+the [write-up](../../../../docs/handoffs/youtube-upnext.md#checked-and-not-checked-m2)
+says what has been seen to work and what has not. Where something reads
+`unavailable` or looks wrong, the report is how it gets fixed.
 
 ## What it can access
 

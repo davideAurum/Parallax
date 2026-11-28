@@ -1,5 +1,6 @@
-; Video cover on (MediaVideoCover=1): the ParallaxVideoCover plugin draws the
-; browser's picture-in-picture window on this skin's own window, over the cover
+; Video cover on (MediaVideoCover=1): the ParallaxVideoCover plugin draws live
+; video on this skin's own window, over the cover: the browser's
+; picture-in-picture window, or else the video in the YouTube web app's window
 ; (docs/handoffs/video-cover-plan.md). Two columns, a YouTube player, and not
 ; under the Idle pause. Without the plugin Rainmeter logs that it cannot load and
 ; the cover stays as it was.
@@ -7,7 +8,9 @@
 Measure=Plugin
 Plugin=ParallaxVideoCover
 Group=ParallaxIdlePause
-UpdateDivider=#MediaLegacyDivider#
+; Every tick, so the picture keeps up when the page scrolls or is resized; the
+; plugin itself looks for windows at most once a second.
+UpdateDivider=1
 DynamicVariables=1
 Show=((#MediaWide#=1) && (#MediaStandby#=0) ? 1 : 0)
 Player=[MeasurePlayer]

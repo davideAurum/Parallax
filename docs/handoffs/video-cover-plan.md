@@ -329,6 +329,43 @@ both are very choppy in the popup. The popup then got a choice of pace (0.25 to
 2 s per picture) and a cross-fade, not yet judged. The choppiness comes from the
 source (stills seconds of video apart); the cover cannot make it smoother.
 
+## A music video with a looping picture, in the YouTube app (2026-11-27)
+
+The user asked to look at what was playing (the title is not recorded): a 45 min
+music mix over one animated picture, in the **YouTube web app** installed from
+Chrome (its own window, no tabs).
+
+- **Telling the kind apart:** the three preview frames, taken from across the
+  video, were nearly identical (average difference 4.4 of 255, at most 0.3% of
+  cells clearly different; two were the same). Real footage would differ widely.
+  That is a cheap signal, seen on this one video only; a static talking head or
+  slides could look the same. Rainmeter cannot compare pictures by itself.
+- **Motion:** about 12% of the window moved often in 30 s (small effects).
+- **Mirroring:** `Find-VideoRect.ps1` read the video's rectangle in the app window
+  (1019x573). With an app window there is no tab to switch away to, which removes
+  the largest objection to mirroring without PiP. Minimized would still freeze.
+  Not yet built: the plugin cropping to that rectangle and following it.
+
+## Built: live mirror of the YouTube app's video (2026-11-27)
+
+The user asked for it. The plugin's source is now the picture-in-picture window
+when open, otherwise the video inside the YouTube **web app** window (Chrome app
+id `agimnkijcamfeangaknmldooml`; ordinary tabs are never used). `Follower.h`
+reads the video element's rectangle through UI Automation on its own thread (2 s
+call limit), every 0.2 s; the measure now updates every tick. Nothing is drawn
+while the window is minimized or the video is more than half out of view.
+
+| Check | Result |
+| --- | --- |
+| `Test-Plugin.ps1`, separate Rainmeter | 12 of 12: only the element is drawn and it moves; followed after moving and resizing; gone when minimized or closed; back after restore. |
+| Real YouTube app, separate Rainmeter | Cropped exactly to the video, both whole and zoomed (one picture of the test panel viewed, then deleted). It kept changing. The test Rainmeter used 2 to 3% of one core. |
+
+Known: two measures on one skin drawing the same window showed only one (Media
+has one). The player controls appear in the mirror while YouTube shows them, and a
+scrolled video may include the page's top bar. Untried: in the developer copy,
+the mini player, home-page hover previews (which use the same element class),
+Edge's version of the app, and 32-bit.
+
 ## Risks
 
 - **Position drift.** Anything that moves the cover without telling the worker

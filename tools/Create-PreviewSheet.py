@@ -1,3 +1,8 @@
+# /// script
+# requires-python = ">=3.14"
+# dependencies = ["pillow==12.3.0"]
+# ///
+# Run with `uv run Create-PreviewSheet.py`: uv installs the packages above. Plain `python` has none of them.
 """Arrange unscaled native window captures into a review sheet; never invent UI or telemetry."""
 from pathlib import Path
 import argparse

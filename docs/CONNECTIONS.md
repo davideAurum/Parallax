@@ -6,7 +6,7 @@ Inherit the [shared platform and bundling requirements](DEPENDENCIES.md#shared-r
 
 | Component | Classification | Feature, lifecycle and unavailable behavior |
 | --- | --- | --- |
-| Rainmeter Script/Lua and native Shape/String/Image meters; shared Parallax includes; `Connections.ini`, `Modules/Connections/Connections.lua` | Required; supplied by Rainmeter or bundled | Draws the panel and reads its states every 2 s while it is open. No preference file: it saves nothing. Missing source is an incomplete installation. |
+| Rainmeter Script/Lua and native Shape/String/Image meters; shared Parallax includes; `Connections.ini`, `Modules/Connections/Connections.lua` | Required; supplied by Rainmeter or bundled | Draws the panel and reads its states every 2 s while it is open. No preference file of its own: it saves nothing. It reads `NetworkOutsideLookups` from `User\Network.inc`; a missing file or key reads `Off`. Missing source is an incomplete installation. |
 | Rainmeter's built-in Process and Registry measures | Required for the HWiNFO row; supplied by Rainmeter | Is `HWiNFO64.exe` running, and do `HKCU`/`HKLM\SOFTWARE\HWiNFO64\VSB` list a sensor. Read every 10 s; nothing is installed. Not running reads `Not running`. |
 | Media's optional Spotify helpers ([Media](modules/Media.md#dependencies)) | Optional | Their status files in `%LOCALAPPDATA%\Parallax\Media` are read; the queue helper's own `Connect` and `Disconnect` commands run on a click. Without them the rows read `Not set up` and `Off`. |
 | Rainmeter's standard RunCommand plugin; Windows PowerShell 5.1 | Required for Sign in, Disconnect and the TV and Casts rows' buttons only; host/Windows components | One hidden launch per confirmed Disconnect, per Start, Stop or confirmed Forget on the TV row, and per Turn on, Turn off, Start or confirmed Forget on the Casts row (the same host); Sign in and Pair open the helper's own console. If blocked, none completes and what is saved is unchanged. |
@@ -21,7 +21,7 @@ The panel uses no network, account or third-party plugin of its own. Help opens 
 
 User request, 2026-11-25: one place, reached from Global Settings, for what Parallax connects to. Spotify is the only account. The rest (Spotify detection, WebNowPlaying, HWiNFO, the update check) needs no sign-in, so the panel is named Connections rather than Accounts.
 
-`Parallax\Connections\Connections.ini` is its own small panel (two columns, 428 logical px: 456 × 424 at the default size) because Global Settings is already 997 px tall, which fills a 1080-pixel screen at 100%. It opens from **Connections** beside Global Settings' layout summary or in its context menu, from **Spotify sign-in: Connections** in Media settings, and from the queue drawer where it asks for a sign-in ([Media](modules/Media.md#never-started-helpers)). The first time, it opens near the middle of the primary screen; Rainmeter remembers where it is moved. The cross closes only this panel.
+`Parallax\Connections\Connections.ini` is its own small panel (two columns, 576 logical px tall) because Global Settings is already 997 px tall, which fills a 1080-pixel screen at 100%. It opens from **Connections** beside Global Settings' layout summary or in its context menu, from **Spotify sign-in: Connections** in Media settings, and from the queue drawer where it asks for a sign-in ([Media](modules/Media.md#never-started-helpers)). The first time, it opens near the middle of the primary screen; Rainmeter remembers where it is moved. The cross closes only this panel.
 
 ## Accounts
 
@@ -48,6 +48,10 @@ Sign in and Disconnect were in Media settings until 2026-11-25; Start, Stop and 
 | WebNowPlaying | `Plugin installed` or `Plugin missing`. Whether a player is connected is Media's to show. |
 | HWiNFO | `Running`, `Open Sensors` (running, but nothing is exported, which a closed Sensors window causes) or `Not running`. A frozen export is not detected here; CPU Meter detects it after a minute. |
 | Update check | `Daily, GitHub`, `Off` or `Custom`, as saved in Global Settings; a change there reloads this panel. The developer copy is made with its own check off and reads `Off in this copy` (2026-11-25; it read `Off`, which looked like a contradiction beside the release's Global Settings). |
+| Outside lookups | `On`, `Off` or `Custom` (any other saved value), as the [Network meter](modules/Network.md) saved its switch; read on every update, so a change shows without a reload. A missing file or key reads `Off`. **Network settings** opens the switch. |
+| Speed test | `On click`: the Network meter's Speed test row opens the site in the browser. |
+
+The line under the two rows names the sites: `Lookups: ipwho.is and 1.1.1.1. Test: speedtest.net.` The lookups are made only while the switch is on; the test site is contacted by the browser, only after a click. The panel itself contacts neither.
 
 ## YouTube on the TV
 
@@ -99,7 +103,7 @@ running`. Every text is a fixed string.
 
 ## Data boundary
 
-`Connections.lua` opens files for reading only: whether `tokens.dpapi` and `client.json` exist (never what is in them), at most the first 1024 bytes of `queue.snapshot`, `playlists.snapshot` and `source.snapshot`, `enabled.intent`, and `User\Media.inc` for the interval. Only the state, time and permission fields of a status file are used. Those first bytes can include encoded track or playlist names, which are never decoded or shown; every text it shows is a fixed string. An unknown format, state or repeated field is not interpreted. Nothing is written.
+`Connections.lua` opens files for reading only: whether `tokens.dpapi` and `client.json` exist (never what is in them), at most the first 1024 bytes of `queue.snapshot`, `playlists.snapshot` and `source.snapshot`, `enabled.intent`, `User\Media.inc` for the interval, and `User\Network.inc` for the outside lookups switch. Only the state, time and permission fields of a status file are used. Those first bytes can include encoded track or playlist names, which are never decoded or shown; every text it shows is a fixed string. An unknown format, state or repeated field is not interpreted. Nothing is written.
 
 The TV row's `TvConnections.lua` also only reads, under `YouTube`: whether `pairing.dpapi` exists (never its content) and the first 512 bytes of `tv.snapshot` (state and expiry; titles after the header are never read).
 
@@ -117,5 +121,7 @@ The Casts row's `CastConnections.lua` only reads, under `YouTube`: the switch fi
 **TV row (2026-11-27).** `Test-Connections.ps1` passed in an isolated Rainmeter at the three layouts above, now including the TV row's texts (Start and Forget shown by a stand-in pairing file); the fullest text uses 97% of its space. `Test-TvLua.ps1` covers the row's states and one run per click. The row has not been looked at on a live desktop or clicked, and Pair, Start, Stop and Forget have not been run from it.
 
 **Casts row (2026-11-28).** `Test-TvCastLua.ps1` covers the row's states, the two-click Forget, one run per click and its file and bang allowlists against a mocked skin. `Test-Connections.ps1` still passes with the row added (panel height 428 to 510); it does not measure the new row's texts, so their fit is **unverified**, as are the row's look and every click on a live desktop.
+
+**Outside contacts (2026-12-25).** `Test-Connections.ps1` passed (199 mocked assertions, including the saved switch On, Off and Custom; the real panel shows `On` from a staged `Network.inc`) with nothing clipped at the three layouts above; the fullest text uses 97% of its space. An isolated capture at width 180 was looked at (switch Off). Not checked: the developer copy on the live desktop, or a click on **Network settings**.
 
 Not verified: physical clicks on the links, the panel's own wording during that sign-in, the playlists permission after it, the rows for a machine without HWiNFO or the plugin on a live desktop, mixed DPI, and the first-open position on several monitors.

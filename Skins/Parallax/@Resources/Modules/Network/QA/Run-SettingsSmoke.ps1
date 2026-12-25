@@ -67,12 +67,12 @@ try {
     }
     foreach ($target in @('UnitsValue')) { foreach ($caption in @('bits','bytes')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption } }
     foreach ($target in @('WidthValue')) { foreach ($caption in @('1','2')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption } }
-    foreach ($target in @('InCeilingValue','OutCeilingValue')) {
-        foreach ($caption in @('0.0001','10','25','50','100','250','500','1000','1000000000','999999999.9999')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption }
+    foreach ($caption in @('1','10','30','60','3600')) { Add-Glyph 'MeterNetworkSettingsPingValue' $caption }
+    foreach ($target in @('LookupsValue','WiFiEnabledValue','LevelIconValue')) {
+        foreach ($caption in @('On','Off')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption }
     }
-    foreach ($caption in @('On','Off')) { Add-Glyph 'MeterNetworkSettingsWiFiEnabledValue' $caption }
     foreach ($caption in @('0','63')) { Add-Glyph 'MeterNetworkSettingsWiFiIndexValue' $caption }
-    foreach ($field in @('Adapter','Units','Width','Height','InCeiling','OutCeiling','WiFiEnabled','WiFiIndex')) {
+    foreach ($field in @('Adapter','Units','Width','Height','Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon')) {
         foreach ($caption in @('Missing','Invalid')) { Add-Glyph ('MeterNetworkSettings'+$field+'Value') $caption }
     }
     Add-Glyph 'MeterNetworkSettingsAdapterValue' 'Best'
@@ -119,7 +119,7 @@ try {
         foreach ($key in $fixture.Keys) { $global=Set-VariableText $global $key $fixture[$key] }
         $globalPath=Join-Path $caseRoot '@Resources\User\Settings.inc';Write-TestFile $globalPath $global
         $module=Get-Content -LiteralPath (Join-Path $resourcesRoot 'User\Network.inc') -Raw
-        foreach ($entry in @(@('NetworkUnits','bits'),@('Columns','1'),@('PanelHeight','236'),@('NetworkInCeilingMbps','100'),@('NetworkOutCeilingMbps','25'),@('NetworkConnectionColumns','deprecated'),@('NetworkConnectionHeight','retain legacy minimum'),@('NetworkWiFiEnabled','0'),@('NetworkWiFiInterface','0'))) {
+        foreach ($entry in @(@('NetworkUnits','bits'),@('Columns','1'),@('PanelHeight','236'),@('NetworkInCeilingMbps','100'),@('NetworkOutCeilingMbps','25'),@('NetworkConnectionColumns','deprecated'),@('NetworkConnectionHeight','retain legacy minimum'),@('NetworkWiFiEnabled','0'),@('NetworkWiFiInterface','0'),@('NetworkOutsideLookups','0'),@('NetworkPingSeconds','30'),@('NetworkWiFiLevelIcon','1'))) {
             $module=Set-VariableText $module $entry[0] $entry[1]
         }
         if ($index -eq 1) {
@@ -127,6 +127,8 @@ try {
             $module=Set-VariableText $module 'Columns' '2'
             $module=Set-VariableText $module 'PanelHeight' '333'
         }
+        # The second case is a file saved before the newer keys existed.
+        if ($index -eq 2) { $module=[regex]::Replace($module,'(?m)^(NetworkOutsideLookups|NetworkPingSeconds|NetworkWiFiLevelIcon)=[^\r\n]*\r?\n?','') }
         $modulePath=Join-Path $caseRoot '@Resources\User\Network.inc';Write-TestFile $modulePath $module
         $before.Add([pscustomobject]@{Global=$globalPath;GlobalHash=(Get-FileHash -LiteralPath $globalPath).Hash;Module=$modulePath;ModuleHash=(Get-FileHash -LiteralPath $modulePath).Hash})
         $entry=[regex]::Replace($sourceEntry,'(?m)^Update=-1\r?$','Update=100')
@@ -135,6 +137,7 @@ try {
         $entry+="`n[MeasureNetworkSettings]`nUpdateDivider=-1`n"
         $entry+="`n[MeasureNetworkSettingsSmoke]`nMeasure=Script`nScriptFile=$PSScriptRoot\SettingsSmoke.lua`nMode=Layout`nResultFile=$runRoot\result-$index.txt`nExpectedColumnWidth=$($case.Width)`nExpectedScale=$scaleText`nTypography=$($case.Typography)`nMeterCount=$($meterNames.Count)`nGlyphCount=$($glyphs.Count)`n"
         if ($index -eq 1) { $entry+="LongValueFixture=1`n" }
+        if ($index -eq 2) { $entry+="DefaultsFixture=1`n" }
         if ($actionCase) {
             $entry+="CommandFile=$runRoot\action.txt`nAckFile=$runRoot\ack.txt`nActionErrorFile=$runRoot\action-error.txt`nCountFile=$runRoot\settings-count.txt`nInputAnchorFile=$runRoot\input-anchor.txt`nInputFinishFile=$runRoot\input-finish.txt`n"
             $actionRoot=$caseRoot;$actionModule=$modulePath;$actionGlobal=$globalPath;$actionResult=Join-Path $runRoot "result-$index.txt"
@@ -343,8 +346,10 @@ public static class ParallaxNetworkSettingsCapture {
         @('wifi','NetworkWiFiEnabled','1'),@('sourceDown','NetworkWiFiInterface','0'),@('source','NetworkWiFiInterface','1'),
         @('widthDown','Columns','1'),@('widthUp','Columns','2'),@('widthUp','Columns','2'),@('widthDown','Columns','1'),
         @('heightUp','PanelHeight','237'),@('heightDown','PanelHeight','236'),
-        @('inUp','NetworkInCeilingMbps','250'),@('inDown','NetworkInCeilingMbps','100'),
-        @('outDown','NetworkOutCeilingMbps','10'),@('outUp','NetworkOutCeilingMbps','25'))) {
+        @('lookups','NetworkOutsideLookups','1'),@('lookups','NetworkOutsideLookups','0'),
+        @('icon','NetworkWiFiLevelIcon','0'),@('icon','NetworkWiFiLevelIcon','1'),
+        @('pingUp','NetworkPingSeconds','60'),@('pingDown','NetworkPingSeconds','30'),
+        @('pingDown','NetworkPingSeconds','10'),@('pingUp','NetworkPingSeconds','30'))) {
         Check-Control $choice[0] $choice[1] $choice[2]
     }
     function Check-Typed([string]$Command,[string]$Key,[string]$Initial,[string]$Text,[string]$Kind,[string]$Expected) {
@@ -368,8 +373,8 @@ public static class ParallaxNetworkSettingsCapture {
     }
     Check-Typed 'inputWidth' 'Columns' '1' '2' 'enter' '2'
     Check-Typed 'inputHeight' 'PanelHeight' '236' '512.25' 'enter' '512.25'
-    Check-Typed 'inputIn' 'NetworkInCeilingMbps' '100' '42.5' 'enter' '42.5'
-    Check-Typed 'inputOut' 'NetworkOutCeilingMbps' '25' '-1' 'invalid' '25'
+    Check-Typed 'inputPing' 'NetworkPingSeconds' '30' '45' 'enter' '45'
+    Check-Typed 'inputPing' 'NetworkPingSeconds' '45' '0' 'invalid' '45'
     Check-Typed 'inputHeight' 'PanelHeight' '512.25' '600' 'escape' '512.25'
     Check-Typed 'inputSource' 'NetworkWiFiInterface' '1' '63' 'enter' '63'
     Check-Control 'source' 'NetworkWiFiInterface' '63'

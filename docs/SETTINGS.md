@@ -133,7 +133,7 @@ The final refresh-profile row adds bidirectional wrapping, Custom detection, fou
 
 ## Connections
 
-**Connections**, at the right of the layout summary under the title (2026-11-25), opens `Parallax\Connections`: the Spotify sign-in and the state of everything else Parallax connects to ([CONNECTIONS.md](CONNECTIONS.md)). It is a separate panel because this one is already 1,005 px tall at 100%. The summary gave up the 88 px it takes; its longest usual text still fits at width 180. The context menu has **Open Connections** too. Checked on 2026-11-25: `Test-Settings.ps1` (2,805 assertions), `Test-ThemeDropdown.ps1`, the 120-case geometry check and an inspected 456 × 1005 capture. Not checked: a physical click.
+**Connections**, at the right of the layout summary under the title (2026-11-25), opens `Parallax\Connections`: the Spotify sign-in and the state of everything else Parallax connects to, including the Network meter's outside lookups and speed test site ([CONNECTIONS.md](CONNECTIONS.md)). It is a separate panel because this one is already 1,005 px tall at 100%. The summary gave up the 88 px it takes; its longest usual text still fits at width 180. The context menu has **Open Connections** too. Checked on 2026-11-25: `Test-Settings.ps1` (2,805 assertions), `Test-ThemeDropdown.ps1`, the 120-case geometry check and an inspected 456 × 1005 capture. Not checked: a physical click.
 
 ## Idle pause
 

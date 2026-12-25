@@ -1,6 +1,8 @@
 -- Native Rainmeter owns telemetry. This script formats values and bounded history.
--- No subprocesses, remote requests, or runtime state files.
-local Core, model, options
+-- No subprocesses, remote requests, or runtime state files. The one outward
+-- action is SpeedClick, which hands a fixed address to the default browser.
+local Core, model, options, speed
+local SPEED_SITE = 'https://www.speedtest.net/'
 local function setting(key, default)
     return SKIN:GetVariable(key, default)
 end
@@ -27,7 +29,13 @@ end
 
 function Initialize()
     Core = dofile(SELF:GetOption('CoreFile'))
-    model, options = Core.new(), {}
+    model, options, speed = Core.new(), {}, Core.newSpeed()
+end
+
+local function renderSpeed()
+    local label, content = Core.speedText(speed, setting('NetworkUnits', 'bits'):lower())
+    text('SpeedLabel', label)
+    text('SpeedValue', content)
 end
 
 function Update()
@@ -37,7 +45,10 @@ function Update()
         guid = value('Guid', true), status = value('Status'), state = value('State'),
         inbound = value('In'), outbound = value('Out')
     }
-    local result = Core.step(model, input, os.time())
+    local now = os.time()
+    local result = Core.step(model, input, now)
+    Core.speedSample(speed, result, input.inbound, input.outbound, now)
+    renderSpeed()
     local units = setting('NetworkUnits', 'bits'):lower()
     local width = SELF:GetNumberOption('GraphWidth', 248)
     local height = SELF:GetNumberOption('GraphHeight', 48)
@@ -57,3 +68,18 @@ function Update()
     return result.valid and 1 or 0
 end
 
+
+-- Starts or stops the recording window without opening anything; true when one
+-- started. Tests and QA call this.
+function SpeedRecord()
+    local started = Core.speedToggle(speed, model.identity, os.time())
+    renderSpeed()
+    for _, name in ipairs({'SpeedLabel', 'SpeedValue'}) do SKIN:Bang('!UpdateMeter', 'MeterNetwork' .. name) end
+    SKIN:Bang('!Redraw')
+    return started
+end
+
+-- The row's click: open the site once per test, never while one is recording.
+function SpeedClick()
+    if SpeedRecord() then SKIN:Bang('["' .. SPEED_SITE .. '"]') end
+end

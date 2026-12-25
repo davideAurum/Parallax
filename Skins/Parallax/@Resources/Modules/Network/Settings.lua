@@ -6,21 +6,21 @@ local INPUT_MEASURE = 'MeasureNetworkSettingsInput'
 local numberRules = {
     Columns = {minimum = 1, maximum = 2, decimals = 0},
     PanelHeight = {minimum = 0.0001, maximum = 1000000000, decimals = 4},
-    NetworkInCeilingMbps = {minimum = 0.0001, maximum = 1000000000, decimals = 4, presets = true},
-    NetworkOutCeilingMbps = {minimum = 0.0001, maximum = 1000000000, decimals = 4, presets = true},
+    NetworkPingSeconds = {minimum = 1, maximum = 3600, decimals = 0, steps = {1, 10, 30, 60}},
     NetworkWiFiInterface = {minimum = 0, maximum = 63, decimals = 0}
 }
-local ceilingPresets = {10, 25, 50, 100, 250, 500, 1000}
+-- Keys newer than some saved files. A file without one reads as its default.
+local defaults = {NetworkOutsideLookups = '0', NetworkPingSeconds = '30', NetworkWiFiLevelIcon = '1'}
 local configs = {Network = 'Parallax\\Network'}
 local keys = {
     NetworkInterface = 'Adapter', NetworkUnits = 'Units', Columns = 'Width', PanelHeight = 'Height',
-    NetworkInCeilingMbps = 'InCeiling', NetworkOutCeilingMbps = 'OutCeiling',
-    NetworkWiFiEnabled = 'WiFiEnabled', NetworkWiFiInterface = 'WiFiIndex'
+    NetworkOutsideLookups = 'Lookups', NetworkPingSeconds = 'Ping',
+    NetworkWiFiEnabled = 'WiFiEnabled', NetworkWiFiInterface = 'WiFiIndex', NetworkWiFiLevelIcon = 'LevelIcon'
 }
 local keyLookup = {}
 for key in pairs(keys) do keyLookup[key:lower()] = key end
-local order = {'NetworkInterface', 'NetworkUnits', 'Columns', 'PanelHeight', 'NetworkInCeilingMbps',
-    'NetworkOutCeilingMbps', 'NetworkWiFiEnabled', 'NetworkWiFiInterface'}
+local order = {'NetworkInterface', 'NetworkUnits', 'Columns', 'PanelHeight', 'NetworkOutsideLookups',
+    'NetworkPingSeconds', 'NetworkWiFiEnabled', 'NetworkWiFiInterface', 'NetworkWiFiLevelIcon'}
 
 local function trim(value) return tostring(value or ''):match('^%s*(.-)%s*$') end
 local function safe(value)
@@ -96,6 +96,9 @@ local function readSaved()
         end
     end
     if not foundVariables then return nil, 'Network.inc has no Variables section.' end
+    for key, default in pairs(defaults) do
+        if values[key] == nil then values[key] = default end
+    end
     return values
 end
 local function index(raw, minimum, maximum)
@@ -133,14 +136,14 @@ local function display(key, raw)
     elseif key == 'Columns' then
         local valid = raw == '1' or raw == '2'
         return valid and raw or 'Invalid', valid
-    elseif key == 'NetworkWiFiEnabled' then
+    elseif key == 'NetworkWiFiEnabled' or key == 'NetworkOutsideLookups' or key == 'NetworkWiFiLevelIcon' then
         local valid = raw == '0' or raw == '1'
         return valid and (raw == '1' and 'On' or 'Off') or 'Invalid', valid
     elseif key == 'NetworkWiFiInterface' then
         local valid = index(raw, 0, 63) ~= nil
         return valid and raw or 'Invalid', valid
-    elseif key == 'NetworkInCeilingMbps' or key == 'NetworkOutCeilingMbps' then
-        local valid = Core.ceiling(raw) ~= nil
+    elseif key == 'NetworkPingSeconds' then
+        local valid = index(raw, 1, 3600) ~= nil
         return valid and raw or 'Invalid', valid
     else
         local number = tonumber(raw)
@@ -217,28 +220,25 @@ function ToggleWidth(panel)
     return AdjustNumber('Columns', 1)
 end
 function ToggleWiFi() return change('NetworkWiFiEnabled', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
+function ToggleOutsideLookups() return change('NetworkOutsideLookups', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
+function ToggleWiFiLevelIcon() return change('NetworkWiFiLevelIcon', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
 function CycleWiFiIndex() return AdjustNumber('NetworkWiFiInterface', 1) end
-function CycleCeiling(direction)
-    if direction ~= 'In' and direction ~= 'Out' then status('Invalid settings action.', true); redraw(); return false end
-    return AdjustNumber('Network' .. direction .. 'CeilingMbps', 1)
-end
 function AdjustNumber(key, direction)
     local rule = numberRules[key]
     if not rule or (direction ~= -1 and direction ~= 1) then return false end
     if inputBlocked() then return false end
     local values, err = readSaved()
     if not values then render(nil, err); redraw(); return false end
-    local current = rule.presets and Core.ceiling(values[key]) or typedNumber(key, values[key])
-    if rule.presets and current then current = current / 1000000 end
+    local current = typedNumber(key, values[key])
     if current == nil then
         render(values); status('Enter a number or edit the file.', true)
         redraw(); return false
     end
     local chosen
-    if rule.presets then
-        for _, preset in ipairs(ceilingPresets) do
-            if direction == 1 and preset > current then chosen = preset; break end
-            if direction == -1 and preset < current then chosen = preset end
+    if rule.steps then
+        for _, step in ipairs(rule.steps) do
+            if direction == 1 and step > current then chosen = step; break end
+            if direction == -1 and step < current then chosen = step end
         end
     else chosen = math.max(rule.minimum, math.min(rule.maximum, current + direction)) end
     return change(key, 'Network', function() return chosen and canonical(chosen, rule.decimals) end, {raw = values[key]})

@@ -17,8 +17,8 @@ function Suite.run(Core, fixtures)
     local meterNames = {}
     for name in ('\n' .. meterSource):gmatch('\n%s*%[([^%]\r\n]+)%]') do meterNames[name] = true end
     local initial = '; synthetic fixture only\r\n[Variables]\r\nNetworkInterface=Custom adapter\r\nNetworkUnits=bits\r\nColumns=1\r\nPanelHeight=275.50\r\nNetworkInCeilingMbps=37.50\r\nNetworkOutCeilingMbps=1250.25\r\nNetworkConnectionColumns=1\r\nNetworkConnectionHeight=289.75\r\nNetworkWiFiEnabled=1\r\nNetworkWiFiInterface=0\r\nDataBarThickness=11.25\r\nUnrelatedKey=retain #literal# [data]\r\n[Other]\r\nColumns=77\r\nKeep=unchanged\r\n'
-    local writeKeys = {NetworkUnits=true, Columns=true, PanelHeight=true, NetworkInCeilingMbps=true, NetworkOutCeilingMbps=true,
-        NetworkWiFiEnabled=true, NetworkWiFiInterface=true}
+    local writeKeys = {NetworkUnits=true, Columns=true, PanelHeight=true, NetworkOutsideLookups=true, NetworkPingSeconds=true,
+        NetworkWiFiEnabled=true, NetworkWiFiInterface=true, NetworkWiFiLevelIcon=true}
     local function replace(data, key, value)
         local inVariables, changed = false, false
         local nextData = data:gsub('([^\r\n]*)(\r?\n)', function(line, ending)
@@ -115,10 +115,9 @@ function Suite.run(Core, fixtures)
         equal(mock.variables.Columns, '2'); equal(mock.variables.PanelHeight, '598')
         equal(mock:count('!WriteKeyValue'), 0); equal(mock:count('!Refresh'), 0); equal(mock:count('!ActivateConfig'), 0)
     end)
-    test('custom selector, heights and ceilings remain exact and unchanged on render', function()
+    test('custom selector and heights remain exact and unchanged on render', function()
         local mock = controller(); mock.env.Update()
         equal(mock:text('Adapter'), 'Custom adapter'); equal(mock:text('Height'), '275.50')
-        equal(mock:text('InCeiling'), '37.50'); equal(mock:text('OutCeiling'), '1250.25')
         equal(mock.data, initial)
     end)
     test('UTF-8 BOM and case-insensitive section and keys are supported', function()
@@ -132,7 +131,7 @@ function Suite.run(Core, fixtures)
             local parts = {little and '\255\254' or '\254\255'}
             for pos=1,#initial do local byte=initial:byte(pos); parts[#parts+1] = little and string.char(byte,0) or string.char(0,byte) end
             local mock = controller(table.concat(parts)); mock.env.Update()
-            equal(mock:text('Adapter'), 'Custom adapter'); equal(mock:text('InCeiling'), '37.50'); equal(mock:count('!WriteKeyValue'), 0)
+            equal(mock:text('Adapter'), 'Custom adapter'); equal(mock:text('Height'), '275.50'); equal(mock:count('!WriteKeyValue'), 0)
         end
     end)
     test('UTF-16 surrogate pairs preserve non-ASCII adapter names', function()
@@ -151,24 +150,85 @@ function Suite.run(Core, fixtures)
         end
     end)
     test('invalid saved choices are visible and never repaired on load', function()
-        local replacements = {NetworkInterface='0',NetworkUnits='octets',Columns='3',PanelHeight='0',NetworkInCeilingMbps='-1',
-            NetworkOutCeilingMbps='abc',NetworkWiFiEnabled='yes',NetworkWiFiInterface='-1'}
+        local replacements = {NetworkInterface='0',NetworkUnits='octets',Columns='3',PanelHeight='0',NetworkOutsideLookups='yes',
+            NetworkPingSeconds='3601',NetworkWiFiEnabled='yes',NetworkWiFiInterface='-1',NetworkWiFiLevelIcon='2'}
         local data=initial; for key, value in pairs(replacements) do data=replace(data,key,value) end
         local mock=controller(data); mock.env.Update()
-        for _, suffix in ipairs({'Adapter','Units','Width','Height','InCeiling','OutCeiling','WiFiEnabled','WiFiIndex'}) do equal(mock:text(suffix),'Invalid') end
+        for _, suffix in ipairs({'Adapter','Units','Width','Height','Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon'}) do equal(mock:text(suffix),'Invalid') end
         equal(mock.data,data); equal(mock:count('!WriteKeyValue'),0); contains(mock.latest['MeterNetworkSettingsStatus:Text'],'invalid')
     end)
-    test('production ceiling notation and custom height formulas remain literal and unchanged', function()
-        local data=replace(replace(initial,'NetworkInCeilingMbps','1e2'),'PanelHeight','(200+1)')
+    test('custom height formulas stay literal and unused ceiling values are never judged', function()
+        local data=replace(replace(replace(initial,'NetworkInCeilingMbps','-1'),'NetworkOutCeilingMbps','abc'),'PanelHeight','(200+1)')
         local mock=controller(data); mock.env.Update()
-        equal(mock:text('InCeiling'),'1e2'); equal(mock:text('Height'),'Custom'); equal(mock.data,data)
+        equal(mock:text('Height'),'Custom'); equal(mock.data,data)
+        equal(mock:text('InCeiling'),nil); equal(mock:text('OutCeiling'),nil)
         truth(not mock.latest['MeterNetworkSettingsStatus:Text']:find('invalid',1,true))
         equal(mock:count('!WriteKeyValue'),0)
+    end)
+    test('a file without the lookup keys shows their defaults without writing them', function()
+        local mock=controller(); mock.env.Update()
+        equal(mock:text('Lookups'),'Off'); equal(mock:text('Ping'),'30'); equal(mock:text('LevelIcon'),'On'); equal(mock.data,initial)
+        truth(not mock.latest['MeterNetworkSettingsStatus:Text']:find('invalid',1,true))
+        equal(mock:count('!WriteKeyValue'),0)
+    end)
+    test('outside lookups switch saves only its own key, shows it back and refreshes Network', function()
+        local mock=controller(); truth(mock.env.ToggleOutsideLookups())
+        equal(mock:writtenKey(),'NetworkOutsideLookups'); equal(mock.data,replace(initial,'NetworkOutsideLookups','1'))
+        equal(mock:text('Lookups'),'On'); equal(mock:refreshTargets(),'Parallax\\Network')
+        mock:cleanCalls(); truth(mock.env.ToggleOutsideLookups())
+        equal(mock:text('Lookups'),'Off'); equal(mock.data,replace(initial,'NetworkOutsideLookups','0'))
+    end)
+    test('ping arrows step through 1, 10, 30 and 60 seconds from any saved value', function()
+        for _, case in ipairs({{'1',1,'10'},{'10',1,'30'},{'30',1,'60'},{'60',-1,'30'},{'30',-1,'10'},{'10',-1,'1'},
+                {'45',-1,'30'},{'45',1,'60'},{'2',-1,'1'},{'3600',-1,'60'}}) do
+            local before=replace(initial,'NetworkPingSeconds',case[1]); local mock=controller(before)
+            truth(mock.env.AdjustNumber('NetworkPingSeconds',case[2]))
+            equal(mock.data,replace(before,'NetworkPingSeconds',case[3])); equal(mock:text('Ping'),case[3])
+            equal(mock:refreshTargets(),'Parallax\\Network')
+        end
+        local mock=controller(); truth(mock.env.AdjustNumber('NetworkPingSeconds',1))
+        equal(mock.data,replace(initial,'NetworkPingSeconds','60'))
+    end)
+    test('changing Wi-Fi icon switch saves only its own key, shows it back and refreshes Network', function()
+        local mock=controller(); truth(mock.env.ToggleWiFiLevelIcon())
+        equal(mock:writtenKey(),'NetworkWiFiLevelIcon'); equal(mock.data,replace(initial,'NetworkWiFiLevelIcon','0'))
+        equal(mock:text('LevelIcon'),'Off'); equal(mock:refreshTargets(),'Parallax\\Network')
+        mock:cleanCalls(); truth(mock.env.ToggleWiFiLevelIcon())
+        equal(mock:text('LevelIcon'),'On'); equal(mock.data,replace(initial,'NetworkWiFiLevelIcon','1'))
+    end)
+    test('every part of the new controls calls its own controller function', function()
+        local function actionOf(name)
+            local section = assert(('\n' .. meterSource:gsub('\r', '') .. '\n['):match('\n%[MeterNetworkSettings' .. name .. '%]\n(.-)\n%['), name)
+            return ('\n' .. section):match('\nLeftMouseUpAction=([^\n]*)')
+        end
+        local function calls(name, call)
+            equal(actionOf(name), '[!CommandMeasure MeasureNetworkSettings "' .. call .. '"]', name)
+        end
+        for _, part in ipairs({'Row','Label','Value'}) do
+            calls('Lookups' .. part, 'ToggleOutsideLookups()'); calls('LevelIcon' .. part, 'ToggleWiFiLevelIcon()')
+        end
+        for _, part in ipairs({'Label','Frame','Value'}) do calls('Ping' .. part, "BeginNumberInput('NetworkPingSeconds')") end
+        calls('PingDecrease', "AdjustNumber('NetworkPingSeconds',-1)")
+        calls('PingIncrease', "AdjustNumber('NetworkPingSeconds',1)")
+    end)
+    test('retired ceiling controls cannot read, edit or write their saved values', function()
+        local mock=controller(); equal(mock.env.CycleCeiling,nil)
+        for _, key in ipairs({'NetworkInCeilingMbps','NetworkOutCeilingMbps'}) do
+            equal(mock.env.AdjustNumber(key,1),false); equal(mock.env.BeginNumberInput(key),false)
+        end
+        equal(mock.data,initial); equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!CommandMeasure'),0)
     end)
     test('missing keys stay explicit until the user chooses that setting', function()
         local data=initial:gsub('NetworkUnits=bits\r\n',''); local mock=controller(data); mock.env.Update()
         equal(mock:text('Units'),'Missing'); equal(mock.data,data); mock:cleanCalls(); mock.env.ToggleUnits()
         equal(mock:writtenKey(),'NetworkUnits'); equal(mock:text('Units'),'bits')
+    end)
+    test('the shipped settings file declares the newer keys with their defaults', function()
+        local shipped = assert(io.open(fixtures.moduleRoot .. '\\..\\..\\User\\Network.inc', 'rb'))
+        local text = '\n' .. shipped:read('*a'):gsub('\r', '') .. '\n'; shipped:close()
+        for _, line in ipairs({'NetworkOutsideLookups=0', 'NetworkPingSeconds=30', 'NetworkWiFiLevelIcon=1'}) do
+            contains(text, '\n' .. line .. '\n')
+        end
     end)
     test('duplicate tracked keys or Variables sections block ambiguous writes', function()
         for _, tail in ipairs({'[Variables]\nNetworkUnits=bytes\n',''}) do
@@ -225,21 +285,8 @@ function Suite.run(Core, fixtures)
             equal(mock.env.CycleWiFiIndex(),false); equal(mock.data,before); equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!Refresh'),0)
         end
     end)
-    test('ceiling choices use next greater preset without wrapping or changing other values', function()
-        for _, pair in ipairs({{'1','10'},{'10','25'},{'25','50'},{'50','100'},{'100','250'},{'250','500'},{'500','1000'},{'37.50','50'},{'1e2','250'}}) do
-            local before=replace(initial,'NetworkInCeilingMbps',pair[1]); local mock=controller(before); mock.env.CycleCeiling('In')
-            equal(mock:writtenKey(),'NetworkInCeilingMbps'); equal(mock.data,replace(before,'NetworkInCeilingMbps',pair[2]))
-            equal(mock:refreshTargets(),'Parallax\\Network')
-        end
-        for _, raw in ipairs({'1000','1250.25','bad'}) do
-            local before=replace(initial,'NetworkInCeilingMbps',raw); local mock=controller(before)
-            equal(mock.env.CycleCeiling('In'),false); equal(mock.data,before); equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!Refresh'),0)
-        end
-        local mock=controller(); mock.env.AdjustNumber('NetworkOutCeilingMbps',-1)
-        equal(mock:writtenKey(),'NetworkOutCeilingMbps'); equal(mock:text('OutCeiling'),'1000')
-    end)
     test('invalid action selectors cannot select a key or another config', function()
-        local mock=controller(); mock.env.ToggleWidth('CPU'); mock.env.CycleCeiling('OutCeilingMbps'); mock.env.OpenPanel('[!Quit]')
+        local mock=controller(); mock.env.ToggleWidth('CPU'); mock.env.OpenPanel('[!Quit]')
         equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!Refresh'),0); equal(mock:count('!ActivateConfig'),0)
     end)
     test('unverified write errors do not refresh a monitor or report success', function()
@@ -295,7 +342,7 @@ function Suite.run(Core, fixtures)
         for _, case in ipairs({{'Columns','1',-1},{'Columns','2',1},
                 {'NetworkWiFiInterface','0',-1},{'NetworkWiFiInterface','63',1},
                 {'PanelHeight','0.0001',-1},{'PanelHeight','1000000000.0000',1},
-                {'NetworkInCeilingMbps','1e3',1},{'NetworkOutCeilingMbps','10.0000',-1}}) do
+                {'NetworkPingSeconds','1',-1},{'NetworkPingSeconds','60',1},{'NetworkPingSeconds','3600',1}}) do
             local before=replace(initial,case[1],case[2]); local mock=controller(before)
             equal(mock.env.AdjustNumber(case[1],case[3]),false); equal(mock.data,before)
             equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!Refresh'),0)
@@ -309,14 +356,6 @@ function Suite.run(Core, fixtures)
             equal(mock.data,replace(before,'PanelHeight',case[3])); equal(mock:refreshTargets(),'Parallax\\Network')
         end
     end)
-    test('ceiling arrows approach custom numeric values from either side without wrapping', function()
-        for _, case in ipairs({{'37.5',-1,'25'},{'37.5',1,'50'},
-                {'1e9',-1,'1000'},{'0.00001',1,'10'},{'1e2',-1,'50'}}) do
-            local before=replace(initial,'NetworkInCeilingMbps',case[1]); local mock=controller(before)
-            truth(mock.env.AdjustNumber('NetworkInCeilingMbps',case[2]))
-            equal(mock.data,replace(before,'NetworkInCeilingMbps',case[3]))
-        end
-    end)
     test('formula and unsupported height values have no invented arrow starting value', function()
         for _, raw in ipairs({'(200+1)','1e3','0.00001','1000000001','0.12345','bad'}) do
             local before=replace(initial,'PanelHeight',raw); local mock=controller(before)
@@ -325,10 +364,9 @@ function Suite.run(Core, fixtures)
             contains(mock.latest['MeterNetworkSettingsStatus:Text'],'Enter a number')
         end
     end)
-    test('numeric editor launches only canonical fixed helper arguments for all five fields', function()
+    test('numeric editor launches only canonical fixed helper arguments for all four fields', function()
         for _, case in ipairs({{'Columns','1','1','2','0'}, {'PanelHeight','275.5','0.0001','1000000000','4'},
-                {'NetworkInCeilingMbps','37.5','0.0001','1000000000','4'},
-                {'NetworkOutCeilingMbps','1250.25','0.0001','1000000000','4'},
+                {'NetworkPingSeconds','30','1','3600','0'},
                 {'NetworkWiFiInterface','0','0','63','0'}}) do
             local mock=controller(nil,{Scale='1.25'})
             truth(mock.env.BeginNumberInput(case[1]))
@@ -353,8 +391,8 @@ function Suite.run(Core, fixtures)
     end)
     test('typed results save one canonical numeric key and preserve unrelated saved data', function()
         for _, case in ipairs({{'Columns','+02','2'}, {'PanelHeight','+300.1250','300.125'},
-                {'NetworkInCeilingMbps','0.0001','0.0001'},
-                {'NetworkOutCeilingMbps','1000000000','1000000000'},
+                {'NetworkPingSeconds','1','1'},
+                {'NetworkPingSeconds','+3600','3600'},
                 {'NetworkWiFiInterface','+063','63'}}) do
             local mock=controller(); truth(mock.env.BeginNumberInput(case[1])); mock:cleanCalls()
             mock.output='PARALLAX_INPUT_V1|ok|' .. case[2] .. '\r\n'
@@ -384,6 +422,7 @@ function Suite.run(Core, fixtures)
             equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!Refresh'),0)
         end
         for _, case in ipairs({{'Columns','1.0'},{'Columns','0'},{'Columns','3'},
+                {'NetworkPingSeconds','0'},{'NetworkPingSeconds','3601'},{'NetworkPingSeconds','1.5'},
                 {'NetworkWiFiInterface','1.0'},{'NetworkWiFiInterface','-1'},{'NetworkWiFiInterface','64'}}) do
             local mock=controller(); truth(mock.env.BeginNumberInput(case[1])); mock.output='PARALLAX_INPUT_V1|ok|' .. case[2]
             equal(mock.env.FinishNumberInput(),false); equal(mock:count('!WriteKeyValue'),0)
@@ -401,7 +440,7 @@ function Suite.run(Core, fixtures)
         local mock=controller(); truth(mock.env.BeginNumberInput('PanelHeight')); mock:cleanCalls()
         equal(mock.env.BeginNumberInput('Columns'),false); equal(mock.env.AdjustNumber('Columns',1),false)
         equal(mock.env.ToggleUnits(),false); equal(mock.env.ToggleWiFi(),false)
-        equal(mock.env.CycleWiFiIndex(),false); equal(mock.env.CycleCeiling('In'),false)
+        equal(mock.env.CycleWiFiIndex(),false); equal(mock.env.ToggleOutsideLookups(),false); equal(mock.env.ToggleWiFiLevelIcon(),false)
         equal(mock.env.ApplyFile(),false); equal(mock.env.OpenFile(),false); mock.env.Update()
         equal(mock:count('!CommandMeasure'),0); equal(mock:count('!WriteKeyValue'),0); equal(mock:count('!Refresh'),0)
         mock.output='PARALLAX_INPUT_V1|ok|300'; truth(mock.env.FinishNumberInput())
@@ -418,8 +457,8 @@ function Suite.run(Core, fixtures)
         truth(other.env.FinishNumberInput()); equal(other.data,replace(before,'PanelHeight','300'))
     end)
     test('equivalent typed numbers preserve original spelling without writes or refresh', function()
-        for _, case in ipairs({{'NetworkInCeilingMbps','1000.0000','1000'}, {'PanelHeight','275.50','275.5'},
-                {'NetworkWiFiInterface','03','+3'},{'NetworkOutCeilingMbps','1000.0000','1000'}}) do
+        for _, case in ipairs({{'NetworkPingSeconds','030','30'}, {'PanelHeight','275.50','275.5'},
+                {'NetworkWiFiInterface','03','+3'}}) do
             local before=replace(initial,case[1],case[2]); local mock=controller(before)
             truth(mock.env.BeginNumberInput(case[1])); mock.output='PARALLAX_INPUT_V1|ok|' .. case[3]; mock:cleanCalls()
             equal(mock.env.FinishNumberInput(),false); equal(mock.data,before)

@@ -63,7 +63,7 @@ The layout fills columns from the top right of the primary screen's work area. O
 | --- | --- | --- |
 | 1692 | 1 column | CPU (0). It grows with the processor: 366 px plus 16 per thread. |
 | 1464 | 1 column | GPU (0), IO (494), Chronometer (654) |
-| 1236 | 1 column | Network (0), RAM (312) |
+| 1236 | 1 column | Network (0), RAM (416) |
 | 780 | 2 columns | Visualizer (0), Media (154), Welcome (340) |
 | 324 | 2 columns | Global Settings (0), 1005 px tall, or the work area's height where that is less |
 
@@ -79,8 +79,9 @@ Since 0.1.0-alpha.18 the place under GPU Meter leaves 24 px for the second-GPU l
 | --- | --- |
 | 1596 × 814 or larger | All ten panels apart. Under 1005 px tall Global Settings ends at the bottom of the work area and [scrolls](UTILITY-SETTINGS.md#tall-panels); until 2026-11-25 it ran past it. |
 | 1140 × 814 or larger | The eight utilities and Welcome apart. Under 1596 px wide Global Settings overlaps Visualizer, Media and Welcome (by 60 px at 1536, completely at 1140). |
-| 1140 × 654 or larger | The eight utilities apart. Welcome overlaps Media and IO, and Global Settings overlaps Visualizer, Media, IO and Welcome. |
-| Smaller | Utilities overlap too |
+| 1140 × 755 or larger | The eight utilities apart. Welcome overlaps Media and IO, and Global Settings overlaps Visualizer, Media, IO and Welcome. |
+| 1140 × 654 to 754 | As above, and RAM Meter covers the bottom of Network Meter (up to 101 px at 654, 83 px at 672): the two no longer fit in one column, and no other column has room. Dragging moves them. At 1280 × 672 [Arrange](#arrange) takes RAM Meter off Network Meter, but has no room for it either: it leaves RAM Meter, Global Settings and Welcome overlapping others, and a tall Disk Meter too (286 px in the test: it no longer fits under Network Meter). |
+| Smaller | More utilities overlap |
 
 The numbers grow with the suite scale: 1140 × 654 is 1710 × 981 at 150%. The column width changes the widths. Rainmeter is not DPI aware, so Windows scaling divides the screen first: a 1920 × 1080 screen is a 1536 × 816 work area at 125% and 1280 × 672 at 150%. A processor with more threads than fit (41 in a 1032 px work area, 19 in 672) makes CPU run past the bottom.
 
@@ -159,6 +160,8 @@ Runs on the Surface laptop (Rainmeter 4.5.28.3936, Windows 11, 2400 × 1600 at 1
 | 1536 × 816 (1080p at 125%) | 1, 220 | Nine apart; Global Settings overlaps Visualizer, Media and Welcome by 60 px and ran past the bottom (it scrolls since the change below) |
 | 1280 × 672 (1080p at 150%) and 1366 × 720 | 1, 220 | The eight utilities apart; Global Settings and Welcome overlap others |
 | 1920 × 1032 | 1.5, 220 | The eight utilities apart; Global Settings and Welcome overlap others |
+
+These results predate the taller Network Meter; [What fits](#what-fits) has the current limits.
 
 All but the first are simulated. At 1.25 and 0.75 the first version of the layout put Welcome 1 px into Media, whose height has two roundings; the table in `Geometry.inc` now repeats them. The runs at 1600 × 1019, at 1920 × 1032 with 0.75, 1 and 1.13 at width 220, and at 2560 × 1392 were made after that change; the others before it, at scales where it changes no number.
 

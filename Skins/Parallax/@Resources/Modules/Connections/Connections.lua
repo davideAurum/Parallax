@@ -1,7 +1,8 @@
 -- Parallax Connections: what the suite connects to, in one place. Reads only: the
 -- fixed header fields of the Media helpers' status files, whether their sign-in
--- files exist (never what is in them), and HWiNFO's native measures. No network,
--- token, title or process; every text shown is one of the fixed strings below.
+-- files exist (never what is in them), HWiNFO's native measures and the Network
+-- meter's saved outside lookups switch. No network, token, title or process;
+-- every text shown is one of the fixed strings below.
 -- The Spotify Sign in and Disconnect clicks are the queue helper's own commands.
 
 local HOST = 'MeasureConnectionsDisconnect'
@@ -155,6 +156,23 @@ local function source(now)
     return { 'Off', 'muted' }
 end
 
+-- The Network meter's saved outside lookups switch: a missing file or key is
+-- Off, as shipped. Nil when the file is there but cannot be read this moment.
+local function lookups()
+    local path = resources .. 'User\\Network.inc'
+    if not present(path) then return { 'Off', 'muted' } end
+    local data = readStart(path, 65536)
+    if not data then return nil end
+    local value
+    for line in data:gsub('%z', ''):gmatch('[^\r\n]+') do
+        local key, found = line:match('^%s*(%a+)%s*=%s*(.-)%s*$')
+        if key and key:lower() == 'networkoutsidelookups' then value = found end
+    end
+    if value == nil or value == '0' then return { 'Off', 'muted' } end
+    if value == '1' then return { 'On', 'good' } end
+    return { 'Custom', 'muted' }
+end
+
 local function plugin()
     return pluginFound and { 'Plugin installed', 'good' } or { 'Plugin missing', 'warn' }
 end
@@ -212,6 +230,8 @@ function Render()
     row('Plugin', plugin())
     row('HWiNFO', hwinfo())
     row('Update', updates())
+    local outside = lookups()
+    if outside then row('Lookups', outside) end
     put('MeterStatus', 'Text', status)
     if shown then
         shown = false

@@ -24,7 +24,7 @@ Rainmeter is not DPI aware, so Windows scaling divides the screen first: a 1920 
 | Audio settings | 408 | 408 | Fits | Fits |
 | Memory settings | 404 | 404 | Fits | Fits |
 | Welcome | 408 | 408 | Fits | Fits |
-| Connections | 326 | 326 | Fits | Fits |
+| Connections | 584 | 584 | Fits | Fits |
 
 Thread colors grows with the processor: 224 px at 8 threads; it passes 672 px above 40 threads and 816 px above 50. A larger suite scale multiplies all of these, and the panels without a scroll are then too tall sooner: Network settings is 909 px at 150%.
 

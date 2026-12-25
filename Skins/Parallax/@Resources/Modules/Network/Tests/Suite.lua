@@ -436,7 +436,7 @@ function Suite.run(Core, fixtures)
                 idle[name] = true; styled = styled + 1
             end
         end
-        equal(styled, 3, 'three static connection row labels')
+        equal(styled, 8, 'eight static connection row labels')
         -- No controller path may need these meters to apply a later !SetOption.
         local mock = controller()
         for _ = 1, 5 do mock:tick() end
@@ -449,6 +449,213 @@ function Suite.run(Core, fixtures)
                 truth(not source:find("'" .. suffix .. "'", 1, true), script .. ' names static ' .. name)
             end
         end
+    end)
+
+    -- One valid tick per second from `from` to `to`, each fed to the speed window.
+    local function run(model, speed, from, to, overrides)
+        local sample = input(overrides)
+        for now = from, to do
+            Core.speedSample(speed, Core.step(model, sample, now), sample.inbound, sample.outbound, now)
+        end
+    end
+    local function row(speed, units)
+        local label, value = Core.speedText(speed, units or 'bits')
+        return label .. '; ' .. value
+    end
+
+    test('speed row goes from Run in browser through Testing to Peak seen with separate in and out peaks', function()
+        local model, speed = ready(), Core.newSpeed()
+        equal(row(speed), 'Speed test; Run in browser')
+        equal(Core.speedToggle(speed, model.identity, 102), true)
+        equal(row(speed), 'Testing; --')
+        run(model, speed, 103, 103, {inbound = 312400000, outbound = 1000})
+        run(model, speed, 104, 104, {inbound = 5000, outbound = 41200000})
+        equal(row(speed), 'Testing; 312 / 41.2 Mbit/s')
+        run(model, speed, 105, 191)
+        equal(speed.state, 'testing', '89 s in')
+        run(model, speed, 192, 192)
+        equal(row(speed), 'Peak seen; 312 / 41.2 Mbit/s', '90 s in')
+        run(model, speed, 193, 193, {inbound = 9e9, outbound = 9e9})
+        equal(row(speed), 'Peak seen; 312 / 41.2 Mbit/s', 'nothing counts after the window')
+    end)
+    test('a second toggle stops early keeping the peaks, and the next starts from nothing', function()
+        local model, speed = ready(), Core.newSpeed()
+        Core.speedToggle(speed, model.identity, 102)
+        run(model, speed, 103, 105, {inbound = 80000000, outbound = 8000000})
+        equal(Core.speedToggle(speed, model.identity, 105), false)
+        run(model, speed, 106, 107, {inbound = 9e9})
+        equal(row(speed), 'Peak seen; 80.0 / 8.00 Mbit/s')
+        equal(Core.speedToggle(speed, model.identity, 107), true)
+        equal(row(speed), 'Testing; --')
+    end)
+    test('a window that ran out between ticks counts as a result, not as Testing', function()
+        local model, speed = ready(), Core.newSpeed()
+        Core.speedToggle(speed, model.identity, 102)
+        equal(Core.speedToggle(speed, model.identity, 500), true)
+        equal(speed.started, 500)
+        Core.speedSample(speed, {valid = true, identity = model.identity, step = 1}, 1, 1, 400)
+        equal(row(speed), 'Peak seen; --', 'a clock set back ends the window')
+    end)
+    test('invalid and late samples never reach the peaks', function()
+        local model, speed = ready(), Core.newSpeed()
+        Core.speedToggle(speed, model.identity, 102)
+        run(model, speed, 103, 103, {inbound = 1000000, outbound = 1000000})
+        local big = {inbound = 9e9, outbound = 9e9}
+        run(model, speed, 105, 105, big)          -- 2 s step: valid for the graph, skipped here
+        run(model, speed, 106, 106, {state = -1, inbound = 9e9})   -- dropped link
+        run(model, speed, 107, 108, big)          -- warm-up after the drop
+        run(model, speed, 120, 122, big)          -- clock gap, then warm-up again
+        equal(speed.peakIn, 9e9, 'the third tick after a gap is a real sample')
+        local other = Core.newSpeed()
+        local fresh = ready()
+        Core.speedToggle(other, fresh.identity, 102)
+        run(fresh, other, 104, 104, big)
+        run(fresh, other, 105, 105, {state = -1})
+        run(fresh, other, 106, 107, big)
+        run(fresh, other, 111, 112, big)
+        equal(row(other), 'Testing; --')
+        run(fresh, other, 200, 202, big)
+        equal(row(other), 'Peak seen; --', 'no valid sample in the whole window')
+    end)
+    test('another adapter clears the result during and after a test; a short drop does not', function()
+        for _, stop in ipairs({false, true}) do
+            local model, speed = ready(), Core.newSpeed()
+            Core.speedToggle(speed, model.identity, 102)
+            run(model, speed, 103, 104)
+            if stop then Core.speedToggle(speed, model.identity, 104) end
+            run(model, speed, 105, 106, {guid = '0'})
+            run(model, speed, 107, 109)
+            truth(speed.state ~= 'idle' and speed.peakIn, 'a short drop cleared the result')
+            run(model, speed, 110, 110, {guid = secondGuid})
+            equal(row(speed), 'Speed test; Run in browser')
+            equal(speed.peakIn, nil)
+        end
+        local model, speed = ready(), Core.newSpeed()
+        Core.speedToggle(speed, nil, 102)
+        run(model, speed, 103, 104)
+        equal(speed.state, 'testing', 'the first known adapter is adopted, not treated as a change')
+    end)
+    test('peaks share one unit from the larger value, three figures, rounded half up', function()
+        equal(Core.peaks(312400000, 41200000, 'bits'), '312 / 41.2 Mbit/s')
+        equal(Core.peaks(1200000000, 950000000, 'bits'), '1.20 / 0.95 Gbit/s')
+        equal(Core.peaks(950000000, 1200000000, 'bits'), '0.95 / 1.20 Gbit/s')
+        equal(Core.peaks(312400000, 41200000, 'bytes'), '39.1 / 5.15 MB/s')
+        equal(Core.peaks(9996000, 99960000, 'bits'), '10.0 / 100 Mbit/s')
+        equal(Core.peaks(999600000, 5000000, 'bits'), '1.00 / 0.01 Gbit/s')
+        equal(Core.peaks(0, 0, 'bits'), '0.00 / 0.00 bit/s')
+        equal(Core.peaks(1, 1, 'invalid'), 'Check units')
+        equal(Core.peaks(0/0, 1, 'bits'), '--')
+    end)
+    test('one click opens the site once per test, never while Testing; recording alone opens nothing', function()
+        local mock = controller()
+        local env, opened = mock.environment, {}
+        local skin = env.SKIN
+        local base = skin.Bang
+        function skin:Bang(bang, ...)
+            if bang:sub(1, 1) == '[' then opened[#opened + 1] = bang; return end
+            if bang == '!UpdateMeter' or bang == '!Redraw' then return end
+            return base(self, bang, ...)
+        end
+        for _ = 1, 3 do mock:tick() end
+        env.SpeedClick()
+        equal(#opened, 1)
+        equal(opened[1], '["https://www.speedtest.net/"]')
+        mock:tick()
+        env.SpeedClick()                        -- stops early
+        equal(#opened, 1, 'a click while Testing opened the site')
+        env.SpeedClick()                        -- a new test
+        equal(#opened, 2)
+        for _ = 1, 95 do mock:tick() end
+        env.SpeedClick()                        -- after the window ran out
+        equal(#opened, 3)
+        env.SpeedRecord(); env.SpeedRecord()
+        equal(#opened, 3, 'recording opened the site')
+    end)
+
+    test('the row shows Run in browser, Testing and Peak seen with the peaks at once on each toggle', function()
+        local mock = controller()
+        local env = mock.environment
+        local base = env.SKIN.Bang
+        function env.SKIN:Bang(bang, ...)
+            if bang == '!UpdateMeter' or bang == '!Redraw' then return end
+            return base(self, bang, ...)
+        end
+        local function shown()
+            return mock.latest['MeterNetworkSpeedLabel:Text'] .. '; ' .. mock.latest['MeterNetworkSpeedValue:Text']
+        end
+        for _ = 1, 3 do mock:tick() end
+        equal(shown(), 'Speed test; Run in browser')
+        env.SpeedRecord()
+        equal(shown(), 'Testing; --')
+        mock.sample.inbound, mock.sample.outbound = 312400000, 41200000
+        mock:tick()                             -- the toggle's own second does not count
+        equal(shown(), 'Testing; --')
+        mock:tick()
+        equal(shown(), 'Testing; 312 / 41.2 Mbit/s')
+        mock.variables.NetworkUnits = 'bytes'; mock:tick()
+        equal(shown(), 'Testing; 39.1 / 5.15 MB/s')
+        mock.variables.NetworkUnits = 'bits'
+        for _ = 1, 90 do mock:tick() end
+        equal(shown(), 'Peak seen; 312 / 41.2 Mbit/s')
+    end)
+
+    test('the speed row sits under the live speeds, is clickable and pushes the rule and graph down', function()
+        -- Only the three click lines may start a test, and no skin file may open a page itself.
+        local calls = 0
+        for _, file in ipairs({'Meters.inc', 'Measures.inc', 'ConnectionMeters.inc', 'ConnectionMeasures.inc',
+            '..\\..\\..\\Network\\Network.ini'}) do
+            local data = read(fixtures.moduleRoot .. '\\' .. file)
+            local _, found = data:gsub('SpeedClick', '')
+            calls = calls + found
+            assert(not data:lower():find('http', 1, true), file .. ' holds a web address')
+            assert(not data:lower():find('speedtest', 1, true), file .. ' names the test site')
+        end
+        assert(calls == 3, 'SpeedClick occurs ' .. calls .. ' times, expected 3')
+        local meters = sectionBodies(fixtures.moduleRoot .. '\\Meters.inc')
+        for _, name in ipairs({'MeterNetworkSpeedHit', 'MeterNetworkSpeedLabel', 'MeterNetworkSpeedValue'}) do
+            contains(meters[name], 'Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)')
+            contains(meters[name], 'LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]')
+        end
+        contains(meters.MeterNetworkTrafficRule, 'Y=(#NetworkLower#+70*#Scale#+#DataBarThicknessPx#)')
+        for _, name in ipairs({'MeterNetworkGrid', 'MeterNetworkInGraph', 'MeterNetworkOutGraph'}) do
+            contains(meters[name], 'Y=(#NetworkLower#+76*#Scale#+#DataBarThicknessPx#)')
+        end
+        contains(read(fixtures.moduleRoot .. '\\..\\..\\..\\Network\\Network.ini'), 'Round((402-#NetworkTwo#*122)*#Scale#)')
+        contains(read(fixtures.moduleRoot .. '\\..\\..\\Geometry.inc'), 'PlaceNetworkHeight=(Round(402*#Scale#)')
+    end)
+
+    test('recording changes nothing about the live rates, the 60-sample history or the graph', function()
+        local plain, recording = controller(), controller()
+        for _, mock in ipairs({plain, recording}) do
+            local base = mock.environment.SKIN.Bang
+            mock.environment.SKIN.Bang = function(self, bang, ...)
+                if bang == '!UpdateMeter' or bang == '!Redraw' then return end
+                return base(self, bang, ...)
+            end
+        end
+        local function same(tick)
+            for _, pair in ipairs({{plain, recording}, {recording, plain}}) do
+                for key, value in pairs(pair[1].latest) do
+                    if not key:match('^MeterNetworkSpeed') then equal(pair[2].latest[key], value, key .. ' at tick ' .. tick) end
+                end
+            end
+        end
+        local states = {}
+        for tick = 1, 200 do
+            for _, mock in ipairs({plain, recording}) do
+                mock.sample.inbound, mock.sample.outbound = tick * 100000, (201 - tick) * 1000
+            end
+            -- A test stopped early, then one left to run out.
+            if tick == 20 or tick == 30 or tick == 80 then recording.environment.SpeedRecord() end
+            plain:tick(); recording:tick()
+            same(tick)
+            states[recording.latest['MeterNetworkSpeedLabel:Text']] = true
+        end
+        truth(states['Speed test'] and states.Testing and states['Peak seen'], 'all three row states were compared')
+        equal(recording.latest['MeterNetworkSpeedLabel:Text'], 'Peak seen')
+        local points = 0
+        for _ in recording.latest['MeterNetworkInGraph:History']:gmatch('[%d.]+,[%d.]+') do points = points + 1 end
+        equal(points, 60, 'history length')
     end)
 
     report[#report + 1] = string.format('SUMMARY: %d passed, %d failed', passed, failed)

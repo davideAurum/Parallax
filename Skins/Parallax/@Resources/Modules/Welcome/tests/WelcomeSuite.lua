@@ -303,7 +303,7 @@ function Suite.run(path)
         return out
     end
     local laptop = { Chronometer = { 228, 160 }, CPU = { 228, 494 }, RAM = { 228, 339 }, GPU = { 228, 470 },
-        IO = { 228, 286 }, Network = { 228, 312 }, Media = { 456, 391 }, Visualizer = { 456, 154 }, Settings = { 456, 1005 } }
+        IO = { 228, 286 }, Network = { 228, 416 }, Media = { 456, 391 }, Visualizer = { 456, 154 }, Settings = { 456, 1005 } }
     local function screen(f, number, x, y, w, h)
         f.vars['WORKAREAX@' .. number], f.vars['WORKAREAY@' .. number] = tostring(x), tostring(y)
         f.vars['WORKAREAWIDTH@' .. number], f.vars['WORKAREAHEIGHT@' .. number] = tostring(w), tostring(h)
@@ -356,7 +356,7 @@ function Suite.run(path)
         eq(overlaps(f), '', 'overlaps')
         eq(outside(f, 0, 0, 1600, 1019), '', 'outside')
         eq(at(f, 'CPU'), '1372,0'); eq(at(f, 'GPU'), '1144,0'); eq(at(f, 'IO'), '1144,470')
-        eq(at(f, 'Chronometer'), '1144,756'); eq(at(f, 'Network'), '916,0'); eq(at(f, 'RAM'), '916,312')
+        eq(at(f, 'Chronometer'), '1144,756'); eq(at(f, 'Network'), '916,0'); eq(at(f, 'RAM'), '916,416')
         eq(at(f, 'Visualizer'), '460,0'); eq(at(f, 'Media'), '460,154'); eq(at(f, 'Welcome'), '460,545')
         eq(at(f, 'Settings'), '4,0')
         eq(f:status(), '10 panels arranged. Undo puts them back.', 'status')
@@ -367,10 +367,10 @@ function Suite.run(path)
     test('arrange with shipped sizes matches the first placement', function()
         -- docs/WELCOME.md, 1920 x 1032 with 12 threads.
         local f = desk({ Chronometer = { 228, 160 }, CPU = { 228, 566 }, RAM = { 228, 339 }, GPU = { 228, 470 }, IO = { 228, 160 },
-            Network = { 228, 312 }, Media = { 456, 186 }, Visualizer = { 456, 154 }, Settings = { 456, 1005 } }, 1920, 1032)
+            Network = { 228, 416 }, Media = { 456, 186 }, Visualizer = { 456, 154 }, Settings = { 456, 1005 } }, 1920, 1032)
         f.env.Arrange()
         eq(at(f, 'CPU'), '1692,0'); eq(at(f, 'GPU'), '1464,0'); eq(at(f, 'IO'), '1464,470'); eq(at(f, 'Chronometer'), '1464,630')
-        eq(at(f, 'Network'), '1236,0'); eq(at(f, 'RAM'), '1236,312'); eq(at(f, 'Visualizer'), '780,0'); eq(at(f, 'Media'), '780,154')
+        eq(at(f, 'Network'), '1236,0'); eq(at(f, 'RAM'), '1236,416'); eq(at(f, 'Visualizer'), '780,0'); eq(at(f, 'Media'), '780,154')
         eq(at(f, 'Welcome'), '780,340'); eq(at(f, 'Settings'), '324,0')
     end)
 
@@ -393,16 +393,16 @@ function Suite.run(path)
         -- A 1080p screen at 150%.
         local f = desk(laptop, 1280, 672)
         f.env.Arrange()
-        eq(f:status(), '10 panels arranged, 3 overlapping: the screen is full.', 'status')
+        eq(f:status(), '10 panels arranged, 4 overlapping: the screen is full.', 'status')
         local seen = {}
         for key, p in pairs(all(f)) do
             ok(p.x >= 0 and p.y >= 0 and p.x + p.w <= 1280 and p.y <= 640, key .. ' title on screen')
             ok(not seen[at(f, key)], key .. ' has its own corner')
             seen[at(f, key)] = true
         end
-        -- IO, Global Settings and Welcome have no room; the rest stay apart.
+        -- IO, RAM, Global Settings and Welcome have no room; the rest stay apart.
         local crossing = overlaps(f)
-        for pair in crossing:gmatch('%S+') do ok(pair:find('IO') or pair:find('Settings') or pair:find('Welcome'), pair) end
+        for pair in crossing:gmatch('%S+') do ok(pair:find('IO') or pair:find('RAM') or pair:find('Settings') or pair:find('Welcome'), pair) end
     end)
 
     test('only loaded panels are asked and moved', function()

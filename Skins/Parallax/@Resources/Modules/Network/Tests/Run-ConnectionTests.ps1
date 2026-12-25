@@ -27,7 +27,7 @@ function Write-Utf8([string]$Path, [string]$Contents) {
 if (-not (Test-Path -LiteralPath $RainmeterPath -PathType Leaf)) {
     throw 'Existing Rainmeter executable not found. Supply -RainmeterPath; this runner installs nothing.'
 }
-foreach ($source in @('Core.lua', 'ConnectionCore.lua', 'Connection.lua', 'ConnectionMeters.inc', 'ConnectionMeasures.inc', 'Tests\ConnectionSuite.lua')) {
+foreach ($source in @('Core.lua', 'ConnectionCore.lua', 'Connection.lua', 'ConnectionMeters.inc', 'ConnectionMeasures.inc', 'Outside.lua', 'Outside0.inc', 'Outside1.inc', 'Tests\ConnectionSuite.lua')) {
     if (-not (Test-Path -LiteralPath (Join-Path $moduleRoot $source) -PathType Leaf)) { throw "Missing production/test source: $source" }
 }
 if ((Test-Path -LiteralPath $runtimeRoot) -and ((Get-Item -LiteralPath $runtimeRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {

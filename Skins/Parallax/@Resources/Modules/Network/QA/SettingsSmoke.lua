@@ -3,10 +3,10 @@ local ticks, completed, probeError = 0, false
 local prefix, probes, meterNames = 'MeterNetworkSettings', {}, {}
 local fontOptions = {FontFace='Arial', FontSize='10', FontWeight='400',
     StringStyle='Normal', StringCase='None', CharacterSpacing='0'}
-local fields = {Adapter=101, Units=129, Width=157, Height=185, InCeiling=242,
-    OutCeiling=270, WiFiEnabled=355, WiFiIndex=383}
-local numeric = {Width='Columns',Height='PanelHeight',InCeiling='NetworkInCeilingMbps',
-    OutCeiling='NetworkOutCeilingMbps',WiFiIndex='NetworkWiFiInterface'}
+local fields = {Adapter=101, Units=129, Width=157, Height=185, Lookups=242,
+    Ping=270, WiFiEnabled=355, WiFiIndex=383, LevelIcon=411}
+local numeric = {Width='Columns',Height='PanelHeight',Ping='NetworkPingSeconds',
+    WiFiIndex='NetworkWiFiInterface'}
 
 local function read(path)
     local file = io.open(path, 'rb')
@@ -139,14 +139,14 @@ local function layout()
     end
     assert(not SKIN:GetMeter(prefix..'ConnectionWidthValue') and not SKIN:GetMeter(prefix..'ConnectionHeightValue')
         and not SKIN:GetMeter(prefix..'OpenConnection'), 'Retired separate Connection settings remain')
-    for _,field in ipairs({'WiFiEnabled','WiFiIndex'}) do
-        for _,part in ipairs(field=='WiFiIndex' and {'Decrease','Frame','Label','Value','Increase'} or {'Row','Label','Value'}) do
+    for _,field in ipairs({'Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon'}) do
+        for _,part in ipairs(numeric[field] and {'Decrease','Frame','Label','Value','Increase'} or {'Row','Label','Value'}) do
             local target=meter(prefix..field..part)
-            assert(target:GetOption('Hidden','0')=='0' and target:GetOption('LeftMouseUpAction','')~='', 'Wi-Fi query/source controls must remain accessible')
+            assert(target:GetOption('Hidden','0')=='0' and target:GetOption('LeftMouseUpAction','')~='', field..' controls must remain accessible')
         end
     end
-    local following={Traffic='AdapterRow',History='InCeilingRow',WiFi='WiFiEnabledRow',Actions='OpenNetwork'}
-    for id,y in pairs({Traffic=74,History=215,WiFi=328,Actions=459}) do
+    local following={Traffic='AdapterRow',Lookup='LookupsRow',WiFi='WiFiEnabledRow',Actions='OpenNetwork'}
+    for id,y in pairs({Traffic=74,Lookup=215,WiFi=328,Actions=463}) do
         local section,rule=meter(prefix..id..'Section'),meter(prefix..id..'Rule')
         assert(section:GetOption('FontColor')==SKIN:GetVariable('AccentColor'),id..' section must use Accent 1')
         assert(math.abs(option(section,'FontSize')-variable('HeaderFontSize')*scale)<0.001,
@@ -169,9 +169,13 @@ local function layout()
         assert(meter(prefix..'WidthValue'):GetOption('Text')=='2' and meter(prefix..'HeightValue'):GetOption('Text')=='333',
             'Settings did not read monitor geometry independently from its local size')
     end
-    local rows={'AdapterRow','UnitsRow','WidthRow','HeightRow','HistorySection','InCeilingRow','OutCeilingRow',
-        'CeilingHint','WiFiSection','WiFiEnabledRow','WiFiIndexRow',
-        'WiFiHint','WiFiHint2','ActionsSection','OpenNetwork','OpenFile','Status','Independence'}
+    local rows={'AdapterRow','UnitsRow','WidthRow','HeightRow','LookupSection','LookupsRow','PingRow',
+        'LookupHint','WiFiSection','WiFiEnabledRow','WiFiIndexRow','LevelIconRow',
+        'WiFiHint','ActionsSection','OpenNetwork','OpenFile','Status','Independence'}
+    if SELF:GetNumberOption('DefaultsFixture')==1 then
+        assert(meter(prefix..'LookupsValue'):GetOption('Text')=='Off' and meter(prefix..'PingValue'):GetOption('Text')=='30'
+            and meter(prefix..'LevelIconValue'):GetOption('Text')=='On', 'A file without the newer keys must show their defaults')
+    end
     for index=1,#rows-1 do
         local a,b=meter(prefix..rows[index]),meter(prefix..rows[index+1])
         assert(a:GetY(false)+a:GetH()<=b:GetY(false),rows[index]..' overlaps '..rows[index+1])
@@ -195,8 +199,8 @@ local function actions()
     assert(os.remove(path), 'Cannot consume private QA command')
     local targets={units='UnitsIncrease',unitsBack='UnitsDecrease',wifi='WiFiEnabledValue',source='WiFiIndexIncrease',
         widthUp='WidthIncrease',widthDown='WidthDecrease',heightUp='HeightIncrease',heightDown='HeightDecrease',
-        inUp='InCeilingIncrease',inDown='InCeilingDecrease',outUp='OutCeilingIncrease',outDown='OutCeilingDecrease',sourceDown='WiFiIndexDecrease',
-        inputWidth='WidthValue',inputHeight='HeightValue',inputIn='InCeilingFrame',inputOut='OutCeilingValue',inputSource='WiFiIndexLabel',
+        lookups='LookupsValue',icon='LevelIconValue',pingUp='PingIncrease',pingDown='PingDecrease',sourceDown='WiFiIndexDecrease',
+        inputWidth='WidthValue',inputHeight='HeightValue',inputPing='PingFrame',inputSource='WiFiIndexLabel',
         global='MeterUtilitySettingsGlobalLink',network='OpenNetwork',apply='ApplyFile',close='Close'}
     local action
     if command=='hide-network' then action='[!DeactivateConfig "Parallax\\Network"]'
@@ -206,7 +210,7 @@ local function actions()
         action=meter(target=='MeterUtilitySettingsGlobalLink' and target or prefix..target):GetOption('LeftMouseUpAction')
         assert(action~='', 'Production action missing')
         if command:sub(1,5)=='input' then
-            local frames={inputWidth='Width',inputHeight='Height',inputIn='InCeiling',inputOut='OutCeiling',inputSource='WiFiIndex'}
+            local frames={inputWidth='Width',inputHeight='Height',inputPing='Ping',inputSource='WiFiIndex'}
             local frame=meter(prefix..frames[command]..'Frame')
             write(SELF:GetOption('InputAnchorFile'),string.format('%d,%d,%d,%d',
                 variable('CURRENTCONFIGX')+frame:GetX(false),variable('CURRENTCONFIGY')+frame:GetY(false),frame:GetW(),frame:GetH()))

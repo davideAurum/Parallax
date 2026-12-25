@@ -26,6 +26,44 @@ function Set-VariableText([string]$Text,[string]$Key,[string]$Value) {
     if ([regex]::IsMatch($Text,$pattern)) { return [regex]::Replace($Text,$pattern,($Key+'='+$Value)) }
     return $Text+"`n$Key=$Value`n"
 }
+# Simulated connection states: the staged copy's native connection measures become fixed
+# Calc (numbers) or String (text) measures, every other option kept. The real controllers,
+# meters and layout then run over them. Nothing here touches Windows' network settings.
+$simulatedBase=[ordered]@{
+    NetworkAlias='Ethernet';NetworkDescription='Simulated Ethernet adapter';NetworkGuid='{12345678-1234-1234-1234-123456789ABC}'
+    NetworkStatus=1;NetworkState=1;NetworkIn=30000000;NetworkOut=2000000
+    ConnectionType=6;ConnectionIP='192.0.2.2';ConnectionMask='255.255.255.0';ConnectionMAC='00-11-22-33-44-55';ConnectionDNS='192.0.2.53';ConnectionInternet=1;ConnectionGateway='192.0.2.1';ConnectionRxLink=1000000000;ConnectionTxLink=1000000000
+    ConnectionWiFiSSID='';ConnectionWiFiQuality=0;ConnectionWiFiPHY='';ConnectionWiFiRx=0;ConnectionWiFiTx=0
+}
+$simulatedWiFi=@{NetworkAlias='Wi-Fi';NetworkDescription='Simulated Wi-Fi adapter';ConnectionType=71
+    ConnectionWiFiSSID='Synthetic WLAN';ConnectionWiFiQuality=87;ConnectionWiFiPHY='802.11ax';ConnectionWiFiRx=866700000;ConnectionWiFiTx=866700000}
+$simulatedStates=[ordered]@{
+    'sim-wifi'=$simulatedWiFi
+    'sim-ethernet'=@{}
+    'sim-lookups'=@{}
+    'sim-speed-testing'=@{}
+    'sim-speed-done'=@{}
+    'sim-other'=@{NetworkAlias='Work VPN';NetworkDescription='Simulated tunnel adapter';ConnectionType=53}
+    'sim-disconnected'=@{NetworkStatus=-1;NetworkState=-1;NetworkIn=0;NetworkOut=0;ConnectionIP='0.0.0.0';ConnectionGateway='';ConnectionInternet=-1}
+    'sim-wifi-down'=@{NetworkAlias='Wi-Fi';NetworkDescription='Simulated Wi-Fi adapter';ConnectionType=71;NetworkStatus=-1;NetworkState=-1;NetworkIn=0;NetworkOut=0;ConnectionIP='0.0.0.0';ConnectionGateway='';ConnectionInternet=-1}
+}
+# The rest of the Wi-Fi states: a weak signal, joining, a radio switched off and queries off.
+$simulatedStates['sim-wifi-weak']=$simulatedWiFi.Clone();$simulatedStates['sim-wifi-weak'].ConnectionWiFiQuality=40
+foreach ($state in @('sim-wifi-joining','sim-radio-off')) { $simulatedStates[$state]=$simulatedStates['sim-wifi-down'].Clone() }
+$simulatedStates['sim-wifi-joining'].ConnectionWiFiSSID='Synthetic WLAN(connecting...)'
+$simulatedStates['sim-queries-off']=$simulatedWiFi
+function Set-SimulatedMeasures([string]$Text,[Collections.IDictionary]$Values) {
+    foreach ($name in @($Values.Keys)) {
+        $pattern='(?ms)^(\[Measure'+$name+'\]\r?\n)(.*?)(?=^\[|\z)'
+        $match=[regex]::Match($Text,$pattern)
+        if (-not $match.Success) { continue }
+        $value=$Values[$name]
+        $replacement=if ($value -is [string]) { "Measure=String`nString=$value" } else { "Measure=Calc`nFormula=$value" }
+        $body=[regex]::Replace($match.Groups[2].Value,'(?m)^Measure=[^\r\n]*',$replacement.Replace('$','$$'))
+        $Text=$Text.Remove($match.Index,$match.Length).Insert($match.Index,$match.Groups[1].Value+$body)
+    }
+    return $Text
+}
 if (-not (Test-Path -LiteralPath $RainmeterPath -PathType Leaf)) { throw 'Existing Rainmeter required; this test installs nothing.' }
 try {
     $sourceEntry=Get-Content -LiteralPath (Join-Path $skinSource 'Network\Network.ini') -Raw
@@ -33,26 +71,28 @@ try {
     if ($sourceEntry -notmatch '(?m)^Update=1000\r?$') { throw 'Combined native monitor must retain one-second update.' }
     if ($sourceRedirect -notmatch '(?m)^Update=-1\r?$' -or $sourceRedirect -match '(?m)^Measure=') { throw 'Legacy redirect must not collect telemetry or poll.' }
     $nativeDefinitions=(Get-Content -LiteralPath (Join-Path $moduleRoot 'Measures.inc') -Raw)+"`n"+(Get-Content -LiteralPath (Join-Path $moduleRoot 'ConnectionMeasures.inc') -Raw)
-    # 10 SysInfo: Network's 5 identity measures (shared with the connection rows) plus 5 connection-only fields.
-    # 20 measures in all: those, 2 Net, 5 WiFiStatus, 2 Script and the one RunCommand band query.
-    if ([regex]::Matches($nativeDefinitions,'(?m)^Measure=SysInfo\r?$').Count -ne 10 -or
+    # 14 SysInfo: Network's 5 identity measures (shared with the connection rows) plus 9 connection-only fields.
+    # 24 measures in all: those, 2 Net, 5 WiFiStatus, 2 Script and the one RunCommand band query.
+    if ([regex]::Matches($nativeDefinitions,'(?m)^Measure=SysInfo\r?$').Count -ne 14 -or
         [regex]::Matches($nativeDefinitions,'(?m)^Measure=Net(In|Out)\r?$').Count -ne 2 -or
         [regex]::Matches($nativeDefinitions,'(?m)^Measure=WiFiStatus\r?$').Count -ne 5 -or
         [regex]::Matches($nativeDefinitions,'(?m)^Measure=Script\r?$').Count -ne 2 -or
-        [regex]::Matches($nativeDefinitions,'(?m)^Measure=').Count -ne 20) { throw 'Combined provider banks changed unexpectedly.' }
+        [regex]::Matches($nativeDefinitions,'(?m)^Measure=').Count -ne 24) { throw 'Combined provider banks changed unexpectedly.' }
     $sourceMeters=(Get-Content -LiteralPath (Join-Path $moduleRoot 'Meters.inc') -Raw)+"`n"+(Get-Content -LiteralPath (Join-Path $moduleRoot 'ConnectionMeters.inc') -Raw)
     $meterNames=[Collections.Generic.List[string]]::new();$glyphs=[Collections.Generic.List[object]]::new()
     function Add-Glyph([string]$Target,[string]$Text,[bool]$Width=$true,[bool]$Live=$false) {
         if ($meterNames.Contains($Target)) { $glyphs.Add([pscustomobject]@{Target=$Target;Text=$Text;Width=$Width;Live=$Live}) }
     }
     # "Network Meter" at the largest typography in the narrowest column clips (ClipString) beside the signal value.
-    $titleClips = if ($Typography -eq 'maximum') { @('MeterNetworkTitle') } else { @() }
+    $titleClips = if ($Typography -eq 'maximum') { @('MeterNetworkTitle','MeterNetworkSpeedValue') } else { @() }
     foreach ($section in [regex]::Matches(($sourceEntry+"`n"+$sourceMeters),'(?ms)^\[(Meter[^\]\r\n]+)\]\r?\n(.*?)(?=^\[|\z)')) {
         $name=$section.Groups[1].Value
         if ($meterNames.Contains($name)) { throw ('Duplicate production meter: '+$name) }
         $meterNames.Add($name)
-        if ($section.Groups[2].Value -match '(?m)^Meter=String\r?$') {
-            Add-Glyph $name '--' ($name -notin (@($titleClips) + @('MeterNetworkAdapter','MeterNetworkInRate','MeterNetworkOutRate','MeterConnectionName','MeterConnectionIP','MeterConnectionGateway','MeterConnectionSSID'))) $true
+        if ($name -ne 'MeterConnectionPublicIPFull' -and $section.Groups[2].Value -match '(?m)^Meter=String\r?$') {
+            Add-Glyph $name '--' ($name -notin (@($titleClips) + @('MeterNetworkAdapter','MeterNetworkInRate','MeterNetworkOutRate','MeterConnectionName','MeterConnectionIP','MeterConnectionGateway','MeterConnectionDNS','MeterConnectionLine1','MeterConnectionLine2',
+                # A long IPv6 address clips in its row by design and wraps in the hover overlay.
+                'MeterConnectionPublicIP','MeterConnectionPublicIPFull'))) $true
         }
     }
     # The longer title may clip (ClipString) at the largest typography in the narrowest column.
@@ -62,20 +102,31 @@ try {
         # Terabit-scale extremes clip (ClipString) rather than widen the half-row readout.
         foreach ($caption in @('280.7 kbit/s','1023.9 Gbit/s','1023.9 GB/s')) { Add-Glyph ('MeterNetwork'+$direction+'Rate') $caption $false }
     }
-    foreach ($caption in @('Ethernet','Wi-Fi','Other')) { Add-Glyph 'MeterConnectionType' $caption }
+    foreach ($caption in @('Speed test','Testing','Peak seen')) { Add-Glyph 'MeterNetworkSpeedLabel' $caption }
+    foreach ($caption in @('Run in browser','--')) { Add-Glyph 'MeterNetworkSpeedValue' $caption }
+    # A pair of peaks may clip (ClipString) at the largest typography in the narrowest column.
+    foreach ($caption in @('312 / 41.2 Mbit/s','1.20 / 0.95 Gbit/s')) { Add-Glyph 'MeterNetworkSpeedValue' $caption ($Typography -eq 'default') }
     foreach ($caption in @('100%','0%','--')) { Add-Glyph 'MeterConnectionHeaderSignal' $caption }
-    foreach ($caption in @('2.4 GHz (9)','5 GHz (149)','6 GHz (233)','Channel 233','Checking band...','Band unavailable')) { Add-Glyph 'MeterConnectionBand' $caption }
-    foreach ($caption in @('Check Wi-Fi settings','Synthetic WLAN')) { Add-Glyph 'MeterConnectionSSID' $caption }
-    foreach ($caption in @('0%','100%','--','Pending','Unavailable')) { Add-Glyph 'MeterConnectionSignal' $caption }
-    foreach ($caption in @('Protocol unavailable','Pending','Wi-Fi 4 (802.11n)','Wi-Fi 5 (802.11ac)','Wi-Fi 6 (802.11ax)','Wi-Fi 7 (802.11be)','802.11g','ir-band')) { Add-Glyph 'MeterConnectionRadio' $caption }
-    foreach ($field in @('IP','Gateway')) { Add-Glyph ('MeterConnection'+$field) '255.255.255.255' }
+    foreach ($caption in @('Signal','Link use')) { Add-Glyph 'MeterConnectionSignalLabel' $caption }
+    foreach ($caption in @('0%','100%','--','Unavailable')) { Add-Glyph 'MeterConnectionSignal' $caption }
+    foreach ($caption in @('Ethernet','Wi-Fi','Other connection','Not connected')) { Add-Glyph 'MeterConnectionLine1' $caption }
+    Add-Glyph 'MeterConnectionLine1' 'Synthetic WLAN with a very long name' $false
+    foreach ($caption in @('Wired','Pending','Not connected','Turned off','Details off','Details unavailable','Check Wi-Fi settings','Wi-Fi 6 | 5 GHz (36)')) { Add-Glyph 'MeterConnectionLine2' $caption }
+    # The longest generation, band and channel may clip at the largest typography in the narrowest column.
+    foreach ($caption in @('Wi-Fi 7 | 6 GHz (233)','Wi-Fi 4 | Checking band...','Wi-Fi 6 | Band unavailable','802.11g | Channel 233')) { Add-Glyph 'MeterConnectionLine2' $caption $false }
+    foreach ($caption in @('Connected','No internet','--')) { Add-Glyph 'MeterConnectionInternet' $caption }
+    foreach ($field in @('PublicIP','Provider','Ping')) { foreach ($caption in @('Off','--')) { Add-Glyph ('MeterConnection'+$field) $caption } }
+    foreach ($field in @('Gateway','DNS','PublicIP')) { Add-Glyph ('MeterConnection'+$field) '255.255.255.255' }
+    Add-Glyph 'MeterConnectionPing' '3000 ms'
+    Add-Glyph 'MeterConnectionMAC' '00-11-22-33-44-55'
+    Add-Glyph 'MeterConnectionIP' '255.255.255.255/32' $false
     foreach ($field in @('Rx','Tx')) {
         foreach ($caption in @('1.0 Gbit/s')) { Add-Glyph ('MeterConnection'+$field) $caption }
         # Wider capacity values clip (ClipString) in the half-line rather than overflow it.
         foreach ($caption in @('866.7 Mbit/s','1000.0 Mbit/s','1000.0 Gbit/s','1000.0 Tbit/s')) { Add-Glyph ('MeterConnection'+$field) $caption $false }
     }
     $cases=@()
-    foreach ($width in $ColumnWidths) { foreach ($scale in @(0.75,1,1.25,1.5,2)) { foreach ($columns in @(1)) { # Network is fixed at one column; a saved Columns=2 is ignored.
+    foreach ($width in $ColumnWidths) { foreach ($scale in @(0.75,1,1.25,1.5,2)) { foreach ($columns in @(1,2)) {
         $cases += [pscustomobject]@{Width=$width;Scale=$scale;Columns=$columns;Thickness=6;Kind='layout';Selector='Best';WiFiEnabled='1';WiFiIndex='0'}
     } } }
     foreach ($edge in @(@(1,0.75),@(1,2),@(2.5,0.75),@(2.5,1),@(12,0.75),@(12,2))) {
@@ -84,21 +135,37 @@ try {
     $cases += [pscustomobject]@{Width=180;Scale=0.75;Columns=1;Thickness=12;Kind='invalid-nic';Selector='Parallax intentionally missing NIC';WiFiEnabled='1';WiFiIndex='0'}
     $cases += [pscustomobject]@{Width=180;Scale=0.75;Columns=1;Thickness=1;Kind='wifi-off';Selector='Best';WiFiEnabled='0';WiFiIndex='0'}
     $cases += [pscustomobject]@{Width=180;Scale=0.75;Columns=1;Thickness=2.5;Kind='invalid-wifi';Selector='Best';WiFiEnabled='1';WiFiIndex='-1'}
+    foreach ($state in $simulatedStates.Keys) { foreach ($scale in @(0.75,1)) {
+        foreach ($columns in @(1,2)) { $cases += [pscustomobject]@{Width=$(if ($scale -eq 1) {220} else {180});Scale=$scale;Columns=$columns;Thickness=6;Kind=$state;Selector='Best';WiFiEnabled='1';WiFiIndex='0'} }
+    } }
+    # A saved value other than 2 gives one column.
+    $cases += [pscustomobject]@{Width=220;Scale=1;Columns=1;Saved='3';Thickness=6;Kind='layout';Selector='Best';WiFiEnabled='1';WiFiIndex='0'}
     $cases += [pscustomobject]@{Width=220;Scale=1;Columns=1;Thickness=6;Kind='redirect';Selector='Best';WiFiEnabled='1';WiFiIndex='0'}
     $settings="[Rainmeter]`nSkinPath=$runRoot\Skins\`nDisableVersionCheck=1`nDisableAutoUpdate=1`nLogging=1`nLanguage=1033`nTrayIcon=0`n"
     $entries=[Collections.Generic.List[object]]::new();$before=[Collections.Generic.List[object]]::new();$index=0
     foreach ($case in $cases) {
         $index++;$rootName=if ($case.Kind -eq 'redirect') {'Parallax'} else {'Case'+$index}
         $caseRoot=Join-Path $runRoot ('Skins\'+$rootName)
-        foreach ($subdir in @('Network\Connection','@Resources\User','@Resources\Modules\Network','@Resources\Idle','@Resources\Update')) {
+        foreach ($subdir in @('Network\Connection','@Resources\User','@Resources\Modules\Network','@Resources\Idle','@Resources\Dev','@Resources\Update')) {
             $dir=Join-Path $caseRoot $subdir;Assert-RunPath $dir;$null=New-Item -ItemType Directory -Path $dir -Force
         }
         # Idle pause is Off in the staged settings: Network.ini's last include is the comment-only Idle hook variant.
-        foreach ($file in @('Defaults.inc','Geometry.inc','Styles.inc','Idle\Hook0.inc','Version.inc','Update\Hook1.inc','Update\Feed.inc','Update\Update.lua','Update\State.inc','Idle\Link.lua')) { Copy-Item -LiteralPath (Join-Path $resourcesRoot $file) -Destination (Join-Path $caseRoot ('@Resources\'+$file)) }
+        foreach ($file in @('Defaults.inc','Geometry.inc','Styles.inc','Idle\Hook0.inc','Dev\Hook0.inc','Version.inc','Update\Hook1.inc','Update\Feed.inc','Update\Update.lua','Update\State.inc','Idle\Link.lua')) { Copy-Item -LiteralPath (Join-Path $resourcesRoot $file) -Destination (Join-Path $caseRoot ('@Resources\'+$file)) }
         Copy-Item -LiteralPath (Join-Path $resourcesRoot 'Fonts') -Destination (Join-Path $caseRoot '@Resources\Fonts') -Recurse
         # The production-only allowlist excludes tests, QA captures and runtime data.
-        foreach ($file in @('Core.lua','Network.lua','Measures.inc','Meters.inc','ConnectionCore.lua','Connection.lua','ConnectionMeasures.inc','ConnectionMeters.inc')) {
+        foreach ($file in @('Core.lua','Network.lua','Measures.inc','Meters.inc','ConnectionCore.lua','Connection.lua','ConnectionMeasures.inc','ConnectionMeters.inc','Outside.lua','Outside0.inc','Outside1.inc')) {
             Copy-Item -LiteralPath (Join-Path $moduleRoot $file) -Destination (Join-Path $caseRoot ('@Resources\Modules\Network\'+$file))
+        }
+        # The queries-off and bad-index cases need a Wi-Fi adapter whatever this PC has.
+        $state=if ($case.Kind -in @('wifi-off','invalid-wifi')) {'sim-wifi'} else {$case.Kind}
+        if ($simulatedStates.Contains($state)) {
+            $values=[ordered]@{};foreach ($key in $simulatedBase.Keys) { $values[$key]=$simulatedBase[$key] }
+            foreach ($key in $simulatedStates[$state].Keys) { $values[$key]=$simulatedStates[$state][$key] }
+            foreach ($key in $values.Keys) { if ($nativeDefinitions -notmatch ('(?m)^\[Measure'+$key+'\]')) { throw ('Simulated state names an unknown measure: '+$key) } }
+            foreach ($file in @('Measures.inc','ConnectionMeasures.inc')) {
+                $path=Join-Path $caseRoot ('@Resources\Modules\Network\'+$file)
+                Write-TestFile $path (Set-SimulatedMeasures ([IO.File]::ReadAllText($path)) $values)
+            }
         }
         $scaleText=$case.Scale.ToString([Globalization.CultureInfo]::InvariantCulture);$barText=$case.Thickness.ToString([Globalization.CultureInfo]::InvariantCulture)
         $global=Get-Content -LiteralPath (Join-Path $resourcesRoot 'User\Settings.inc') -Raw
@@ -108,8 +175,29 @@ try {
         $globalPath=Join-Path $caseRoot '@Resources\User\Settings.inc';Write-TestFile $globalPath $global
         $module=Get-Content -LiteralPath (Join-Path $resourcesRoot 'User\Network.inc') -Raw
         $legacyColumns=if ($case.Columns -eq 1) {'2'} else {'1'}
-        $values=@{Columns=[string]$case.Columns;PanelHeight='236';NetworkConnectionColumns=$legacyColumns;NetworkConnectionHeight='999';NetworkInterface=$case.Selector;NetworkWiFiEnabled=$case.WiFiEnabled;NetworkWiFiInterface=$case.WiFiIndex;NetworkUnits='bits';NetworkInCeilingMbps='100';NetworkOutCeilingMbps='25'}
+        $saved=if ($case.PSObject.Properties['Saved']) {$case.Saved} else {[string]$case.Columns}
+        $values=@{Columns=$saved;PanelHeight='236';NetworkConnectionColumns=$legacyColumns;NetworkConnectionHeight='999';NetworkInterface=$case.Selector;NetworkWiFiEnabled=$case.WiFiEnabled;NetworkWiFiInterface=$case.WiFiIndex;NetworkUnits='bits';NetworkInCeilingMbps='100';NetworkOutCeilingMbps='25'}
         foreach ($key in $values.Keys) { $module=Set-VariableText $module $key $values[$key] }
+        # Lookups on, with no real request: a local answer file, and the bundled ping plugin aimed at this PC.
+        if ($case.Kind -eq 'sim-lookups') {
+            $module=Set-VariableText $module 'NetworkOutsideLookups' '1'
+            $answer=Join-Path $caseRoot 'ipwhois.json'
+            Write-TestFile $answer '{"ip":"2001:0db8:85a3:0000:0000:8a2e:0370:7334","success":true,"connection":{"isp":"Example Net"}}'
+            $outsidePath=Join-Path $caseRoot '@Resources\Modules\Network\Outside1.inc';$outside=[IO.File]::ReadAllText($outsidePath)
+            $outside=$outside.Replace('URL=https://ipwho.is/',('URL=file://'+$answer)).Replace('DestAddress=1.1.1.1','DestAddress=127.0.0.1')
+            if ($outside -match 'ipwho\.is/\r?$|DestAddress=1\.1\.1\.1') { throw 'Simulated lookups would reach the network.' }
+            Write-TestFile $outsidePath $outside
+        }
+        if ($case.Kind -eq 'sim-queries-off') { $module=Set-VariableText $module 'NetworkWiFiEnabled' '0' }
+        # A radio that is off, as netsh reports it: the staged copy reads a fixture instead of running netsh.
+        if ($case.Kind -eq 'sim-radio-off') {
+            $netsh=Join-Path $caseRoot 'netsh.txt'
+            Write-TestFile $netsh "    Name                   : Wi-Fi`r`n    Radio status           : Hardware On`r`n                             Software Off`r`n"
+            $measuresPath=Join-Path $caseRoot '@Resources\Modules\Network\ConnectionMeasures.inc';$text=[IO.File]::ReadAllText($measuresPath)
+            $text=$text.Replace('Program=%SystemRoot%\System32\netsh.exe','Program=%SystemRoot%\System32\cmd.exe').Replace('Parameter=wlan show interfaces',('Parameter=/c type "'+$netsh+'"'))
+            if ($text -match 'netsh\.exe') { throw 'Simulated radio state would still run netsh.' }
+            Write-TestFile $measuresPath $text
+        }
         $modulePath=Join-Path $caseRoot '@Resources\User\Network.inc';Write-TestFile $modulePath $module
         foreach ($path in @($globalPath,$modulePath)) { $before.Add([pscustomobject]@{Path=$path;Hash=(Get-FileHash -LiteralPath $path).Hash}) }
         $entry=$sourceEntry+"`n[MeasureUnifiedSmoke]`nMeasure=Script`nScriptFile=$PSScriptRoot\UnifiedSmoke.lua`nResultFile=$runRoot\result-$index.txt`nExpectedWidth=$($case.Width)`nExpectedScale=$scaleText`nExpectedColumns=$($case.Columns)`nExpectedThickness=$barText`nCaseKind=$($case.Kind)`nTypography=$Typography`nMeterCount=$($meterNames.Count)`nGlyphCount=$($glyphs.Count)`n"
@@ -122,7 +210,7 @@ try {
             $entry+="`n[MeterUnifiedGlyph$n]`nMeter=String`nX=0`nY=0`nHidden=1`nClipString=0`nPadding=0,0,0,0`nFontColor=0,0,0,0`nFontFace=#FontFace#`nFontSize=(#FontSize#*#Scale#)`nFontWeight=500`nStringStyle=Normal`nStringCase=None`nCharacterSpacing=0`nDynamicVariables=1`nAntiAlias=1`nText=$($probe.Text)`n"
         }
         $entryPath=Join-Path $caseRoot 'Network\Network.ini';Write-TestFile $entryPath $entry
-        $captureThis=$Capture -and $case.Kind -eq 'layout' -and $case.Columns -eq 1 -and (($case.Width -eq 180 -and $case.Scale -eq 0.75) -or ($case.Width -eq 220 -and $case.Scale -eq 1))
+        $captureThis=$Capture -and (($case.Kind -eq 'layout' -or $simulatedStates.Contains($case.Kind)) -and (($case.Width -eq 180 -and $case.Scale -eq 0.75) -or ($case.Width -eq 220 -and $case.Scale -eq 1)))
         $alpha=if ($captureThis) {255} else {0};$active=if ($case.Kind -eq 'redirect') {0} else {1};$config=$rootName+'\Network'
         $settings+="`n[$config]`nActive=$active`nWindowX=-20000`nWindowY=-20000`nKeepOnScreen=0`nDraggable=0`nClickThrough=1`nAlphaValue=$alpha`n"
         if ($case.Kind -eq 'redirect') {
@@ -185,6 +273,8 @@ public static class ParallaxUnifiedCapture {
     $captures=[Collections.Generic.List[object]]::new()
     if ($Capture) {
         Add-Type -AssemblyName System.Drawing
+        # Loading many panels can stall a tick, which restarts traffic sampling; let it settle.
+        Start-Sleep -Seconds 5
         foreach ($entry in @($entries | Where-Object Capture)) {
             $window=@($windows | Where-Object {$_.Title -eq $entry.File})[0]
             if ($window.Width -lt 1 -or $window.Height -lt 1 -or $window.Width -gt 4096 -or $window.Height -gt 4096) { throw 'Unexpected own combined window dimensions.' }
@@ -196,7 +286,7 @@ public static class ParallaxUnifiedCapture {
                 $colors=[Collections.Generic.HashSet[int]]::new()
                 for ($x=0;$x -lt $bitmap.Width;$x+=3) { for ($y=0;$y -lt $bitmap.Height;$y+=3) { $null=$colors.Add($bitmap.GetPixel($x,$y).ToArgb()) } }
                 if (-not $printed -or $colors.Count -lt 16) { throw 'Blank or unsupported own-window capture.' }
-                $path=Join-Path $runRoot ('Captures\Network-combined-width'+$entry.Case.Width+'-scale'+$entry.Case.Scale.ToString([Globalization.CultureInfo]::InvariantCulture)+'-'+$Typography+'.png')
+                $path=Join-Path $runRoot ('Captures\Network-'+$entry.Case.Kind+'-columns'+$entry.Case.Columns+'-width'+$entry.Case.Width+'-scale'+$entry.Case.Scale.ToString([Globalization.CultureInfo]::InvariantCulture)+'-'+$Typography+'.png')
                 $bitmap.Save($path,[Drawing.Imaging.ImageFormat]::Png)
                 $captures.Add([pscustomobject]@{File=$path;Width=$window.Width;Height=$window.Height;PrintWindow=$printed;SampledColors=$colors.Count})
             } finally { if ($hdc -ne [IntPtr]::Zero) {$graphics.ReleaseHdc($hdc)};$graphics.Dispose();$bitmap.Dispose() }

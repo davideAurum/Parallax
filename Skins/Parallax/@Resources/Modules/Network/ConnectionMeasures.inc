@@ -26,6 +26,39 @@ SysInfoData=#NetworkInterface#
 UpdateDivider=2
 DynamicVariables=1
 
+[MeasureConnectionMask]
+Measure=SysInfo
+Group=ParallaxIdlePause
+SysInfoType=NET_MASK
+SysInfoData=#NetworkInterface#
+UpdateDivider=2
+DynamicVariables=1
+
+[MeasureConnectionMAC]
+Measure=SysInfo
+Group=ParallaxIdlePause
+SysInfoType=MAC_ADDRESS
+SysInfoData=#NetworkInterface#
+UpdateDivider=2
+DynamicVariables=1
+
+; DNS_SERVER is the PC's current DNS server, not one per adapter.
+[MeasureConnectionDNS]
+Measure=SysInfo
+Group=ParallaxIdlePause
+SysInfoType=DNS_SERVER
+SysInfoData=#NetworkInterface#
+UpdateDivider=2
+DynamicVariables=1
+
+[MeasureConnectionInternet]
+Measure=SysInfo
+Group=ParallaxIdlePause
+SysInfoType=INTERNET_CONNECTIVITY
+SysInfoData=#NetworkInterface#
+UpdateDivider=2
+DynamicVariables=1
+
 [MeasureConnectionRxLink]
 Measure=SysInfo
 Group=ParallaxIdlePause
@@ -104,8 +137,9 @@ BankDivider=2
 WiFiDivider=5
 UpdateDivider=1
 
-; Wi-Fi band for the Band line. Inert until Connection.lua launches it, once per
-; Wi-Fi connection (SSID + protocol); never on a timer and never on a wired link.
+; Wi-Fi band for the second connection line. Inert until Connection.lua launches
+; it: once per Wi-Fi connection (SSID + protocol) and once more when Wi-Fi is
+; lost, to read a radio that is off. Never on a timer, never on a wired link.
 ; State=Hide is the only silent launcher (a bang would flash a console).
 ; UpdateDivider=-1: FinishAction forces the one update that reads the output.
 [MeasureConnectionBandRun]

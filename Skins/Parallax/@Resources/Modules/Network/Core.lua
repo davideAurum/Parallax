@@ -14,6 +14,92 @@ local function trim(s)
     return tostring(s or ''):match('^%s*(.-)%s*$')
 end
 
+-- Speed test row: peaks of the meter's own one-second samples over a window of
+-- wall-clock seconds, held in memory only. Nothing here opens or contacts anything.
+M.SPEED_SECONDS = 90
+
+function M.newSpeed()
+    return { state = 'idle' }
+end
+
+local function expireSpeed(speed, now)
+    if speed.state == 'testing' and (now - speed.started >= M.SPEED_SECONDS or now < speed.started) then
+        speed.state = 'done'
+    end
+end
+
+-- Stops a running window, keeping its peaks; otherwise starts a new one.
+-- True when a window started.
+function M.speedToggle(speed, identity, now)
+    expireSpeed(speed, now)
+    if speed.state == 'testing' then
+        speed.state = 'done'
+        return false
+    end
+    speed.state, speed.started, speed.identity = 'testing', now, identity
+    speed.peakIn, speed.peakOut = nil, nil
+    return true
+end
+
+-- One controller tick: `result` is M.step's answer for these rates.
+function M.speedSample(speed, result, inbound, outbound, now)
+    if speed.state == 'idle' then return end
+    if result.identity then
+        -- Another adapter's peaks would be misleading; a short drop has no identity.
+        if speed.identity and result.identity ~= speed.identity then
+            speed.state, speed.identity, speed.peakIn, speed.peakOut = 'idle', nil, nil, nil
+            return
+        end
+        speed.identity = result.identity
+    end
+    if speed.state ~= 'testing' then return end
+    local since = now - speed.started
+    -- A late tick (a clock step over 1 s) cannot inflate a peak.
+    if result.valid and result.step and result.step <= 1 and since > 0 and since <= M.SPEED_SECONDS then
+        speed.peakIn = math.max(speed.peakIn or 0, inbound)
+        speed.peakOut = math.max(speed.peakOut or 0, outbound)
+    end
+    expireSpeed(speed, now)
+end
+
+local function halfUp(n, decimals)
+    local factor = 10 ^ decimals
+    -- The slack keeps a binary 39.049999... that means 39.05 rounding up.
+    return math.floor(n * factor + 0.5 + 1e-7) / factor
+end
+
+-- Two decimals under 10, one under 100, none from 100, decided after rounding.
+local function figures(n)
+    local r = halfUp(n, 2)
+    if r < 10 then return string.format('%.2f', r), r end
+    r = halfUp(n, 1)
+    if r < 100 then return string.format('%.1f', r), r end
+    r = halfUp(n, 0)
+    return string.format('%.0f', r), r
+end
+
+-- Both directions in one unit, chosen from the larger.
+function M.peaks(inbound, outbound, units)
+    if not M.finite(inbound) or not M.finite(outbound) or inbound < 0 or outbound < 0 then return '--' end
+    local factor, labels = 1, {'bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s', 'Tbit/s'}
+    if units == 'bytes' then
+        factor, labels = 8, {'B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s'}
+    elseif units ~= 'bits' then
+        return 'Check units'
+    end
+    local a, b = inbound / factor, outbound / factor
+    local i, base = 1, 1
+    while i < #labels and select(2, figures(math.max(a, b) / base)) >= 1000 do i, base = i + 1, base * 1000 end
+    return string.format('%s / %s %s', (figures(a / base)), (figures(b / base)), labels[i])
+end
+
+-- The row's label and value.
+function M.speedText(speed, units)
+    if speed.state == 'idle' then return 'Speed test', 'Run in browser' end
+    local value = speed.peakIn and M.peaks(speed.peakIn, speed.peakOut, units) or '--'
+    return speed.state == 'testing' and 'Testing' or 'Peak seen', value
+end
+
 function M.ceiling(s)
     local n = tonumber(s)
     if M.finite(n) and n > 0 and M.finite(n * 1000000) then return n * 1000000 end
@@ -81,7 +167,8 @@ end
 
 function M.step(model, input, now)
     local identity, errorText = M.identity(input)
-    local gap = model.lastTime and (now - model.lastTime > 3 or now <= model.lastTime)
+    local step = model.lastTime and now - model.lastTime
+    local gap = step and (step > 3 or step <= 0)
     model.lastTime = now
     if identity ~= model.identity or gap then
         model.identity, model.ready, model.warmup, model.history = identity, false, 2, {}
@@ -118,7 +205,7 @@ function M.step(model, input, now)
         -- Clearing is explicit: unknown samples are never represented as measured zeros.
         model.history = {}
     end
-    return { valid = valid, state = state, identity = identity }
+    return { valid = valid, state = state, identity = identity, step = step }
 end
 
 function M.path(history, direction, ceiling, width, height, scale)

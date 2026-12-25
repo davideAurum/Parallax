@@ -1,5 +1,8 @@
 -- Appended only to isolated copies of the actual combined Network entrypoint.
 local ticks, probeError = 0
+local reported = false
+-- Speed cases: the window height and row text before, during and after a recording.
+local heights, record = {}, {}
 local probes, names = {}, {}
 local fontOptions={FontFace='Arial',FontSize='10',FontWeight='400',StringStyle='Normal',StringCase='None',CharacterSpacing='0'}
 local function meter(name)
@@ -111,14 +114,16 @@ local function header()
     end
 end
 local function layout()
-    local scale,cw,columns=variable('Scale'),variable('ColumnWidth'),variable('Columns')
+    local scale,cw,columns=variable('Scale'),variable('ColumnWidth'),1+variable('NetworkTwo')
     same(scale,SELF:GetNumberOption('ExpectedScale'),'Fixture scale');same(cw,SELF:GetNumberOption('ExpectedWidth'),'Fixture column width')
     same(columns,SELF:GetNumberOption('ExpectedColumns'),'Unified columns')
     local thickness=variable('DataBarThickness');same(thickness,SELF:GetNumberOption('ExpectedThickness'),'Fixture bar thickness')
     local bar=math.max(1,math.floor(thickness*scale+0.5));same(variable('DataBarThicknessPx'),bar,'Rounded shared bar thickness')
     assert(variable('PanelHeight')==236 and variable('NetworkConnectionHeight')==999,'Saved height fixtures changed')
     assert(variable('NetworkConnectionColumns')~=columns,'Legacy width must differ from unified width')
-    local panelPx=math.max(math.floor(236*scale+0.5),math.floor(298*scale+0.5)+bar)
+    -- Two columns put the this-PC section beside the network section, 122 px higher.
+    local up=(columns-1)*122
+    local panelPx=math.max(math.floor(236*scale+0.5),math.floor((402-up)*scale+0.5)+bar)
     same(variable('PanelHeightPx'),panelPx,'Combined content minimum ignores retired Connection height')
     local gap=2*math.floor(variable('Gutter')*scale/2+0.5)
     local expectedW=columns*(math.floor(cw*scale+0.5)+gap);local expectedH=panelPx+gap
@@ -135,27 +140,54 @@ local function layout()
     for _,direction in ipairs({'In','Out'}) do
         role(n(direction..'Rate'),'FontSize',direction=='In' and 'NetworkInColor' or 'NetworkOutColor')
     end
-    for _,suffix in ipairs({'Type','Name','SSID','Radio','Band','IPLabel','IP','GatewayLabel','Gateway','Rx','Tx','SignalLabel','Signal'}) do role(c(suffix),'FontSize') end
-    for _,suffix in ipairs({'Type','Name','IPLabel','IP','GatewayLabel','Gateway','SignalLabel'}) do role(c(suffix),'FontSize','TextColor') end
-    for _,suffix in ipairs({'SSID','Radio','Band'}) do role(c(suffix),'FontSize','AccentColor') end
-    role(c('Rx'),'FontSize','NetworkInColor');role(c('Tx'),'FontSize','NetworkOutColor')
-    for suffix,y in pairs({Identity=30,Type=32,Name=50,SSID=68,Radio=86,Band=104,IP=122,Gateway=140,Rx=158,Tx=158,Signal=188,SignalBar=208}) do
+    local rows={'Internet','PublicIP','Provider','Ping','Gateway','DNS'}
+    local pcRows={'Line1','Line2','Name','IP','MAC','Rx'}
+    for _,suffix in ipairs(rows) do role(c(suffix..'Label'),'FontSize','TextColor');role(c(suffix),'FontSize','TextColor') end
+    for _,suffix in ipairs({'IPLabel','IP','MACLabel','MAC','Name','SignalLabel'}) do role(c(suffix),'FontSize','TextColor') end
+    for _,suffix in ipairs({'Line1','Line2'}) do role(c(suffix),'FontSize','AccentColor') end
+    role(c('Rx'),'FontSize','NetworkInColor');role(c('Tx'),'FontSize','NetworkOutColor');role(c('Signal'),'FontSize')
+    -- Every row of the box is filled, in every connection state.
+    for _,suffix in ipairs({'Internet','PublicIP','Provider','Ping','Gateway','DNS','Line1','Line2','Name','IP','MAC','Rx','Tx'}) do
+        assert(c(suffix):GetOption('Text')~='',suffix..' row is blank')
+    end
+    local identity,pcBox,sectionRule=c('Identity'),c('PCBox'),c('SectionRule')
+    if columns==1 then
+        same(option(sectionRule,'Hidden'),0,'Sections need their rule at one column')
+        assert(identity:GetY(false)+identity:GetH()<sectionRule:GetY(false) and sectionRule:GetY(false)<pcBox:GetY(false),'Rule is not between the sections')
+    else
+        assert(identity:GetX(false)+identity:GetW()<pcBox:GetX(false),'Section boxes touch')
+        same(identity:GetY(false),pcBox:GetY(false),'Section boxes share a top',1);same(option(sectionRule,'Hidden'),1,'No rule between columns')
+    end
+    if columns==2 then
+        local middle=variable('ContentX')+variable('ContentWidth')/2
+        for index=1,6 do
+            for _,suffix in ipairs({rows[index],rows[index]..'Label'}) do local t=SKIN:GetMeter('MeterConnection'..suffix) if t then assert(t:GetX(false)+t:GetW()<=middle+1,suffix..' leaves the left half') end end
+            local t=c(pcRows[index]);assert(t:GetX(false)>=middle-1,pcRows[index]..' leaves the right half')
+        end
+    end
+    for index=1,6 do
+        for _,spec in ipairs({{rows[index],32,identity},{pcRows[index],154-up,pcBox}}) do
+            local target=c(spec[1])
+            same(option(target,'Y'),variable('Inset')+(spec[2]+(index-1)*18)*scale,spec[1]..' row Y')
+            local box=spec[3]
+            assert(target:GetY(false)>=box:GetY(false) and target:GetY(false)+target:GetH()<=box:GetY(false)+box:GetH()+1,spec[1]..' escapes its section')
+        end
+    end
+    for suffix,y in pairs({Identity=30,SectionRule=146,PCBox=152-up,Rule=268-up,SignalLabel=274-up,Signal=274-up,SignalBar=294-up}) do
         same(option(c(suffix),'Y'),variable('Inset')+y*scale,'Connection '..suffix..' Y')
     end
-    for suffix,y in pairs({TrafficRule=234,InRate=212,OutRate=212,InCaret=216,OutCaret=216,
-        Grid=240,InGraph=240,OutGraph=240}) do
-        same(option(n(suffix),'Y'),variable('Inset')+y*scale+bar,'Traffic '..suffix..' Y')
+    for suffix,y in pairs({TrafficRule=338,InRate=298,OutRate=298,InCaret=302,OutCaret=302,
+        SpeedHit=316,SpeedLabel=316,SpeedValue=316,Grid=344,InGraph=344,OutGraph=344}) do
+        same(option(n(suffix),'Y'),variable('Inset')+(y-up)*scale+bar,'Traffic '..suffix..' Y')
     end
-    for _,pair in ipairs({{'Type','Name'},{'Name','SSID'},{'SSID','Radio'},{'Radio','Band'},{'Band','IP'},{'IP','Gateway'},{'Gateway','Rx'},{'Gateway','Tx'}}) do before(c(pair[1]),c(pair[2])) end
-    local identity=c('Identity');assert(c('Type'):GetY(false)>=identity:GetY(false) and c('Rx'):GetY(false)+c('Rx'):GetH()<=identity:GetY(false)+identity:GetH(),'Panel lines escape the identity box')
     -- Link capacity shares one panel line: receive icon, RX value, transmit icon, TX value, left to right.
     for _,pair in ipairs({{'RxIcon','Rx'},{'Rx','TxIcon'},{'TxIcon','Tx'}}) do
         assert(c(pair[1]):GetX(false)+c(pair[1]):GetW()<=c(pair[2]):GetX(false)+1,pair[1]..' overlaps '..pair[2])
     end
     same(c('Rx'):GetY(false),c('Tx'):GetY(false),'RX and TX share a line',1)
     for _,suffix in ipairs({'RxIcon','TxIcon'}) do same(c(suffix):GetY(false)+c(suffix):GetH()/2,c('Rx'):GetY(false)+c('Rx'):GetH()/2,suffix..' is centered on its line',1.5);same(c(suffix):GetW(),14*scale,suffix..' width',1) end
-    for _,suffix in ipairs({'IP','Gateway','Signal'}) do
-        local label,value=c(suffix..'Label'),c(suffix)
+    for _,suffix in ipairs({'Internet','PublicIP','Provider','Ping','Gateway','DNS','IP','MAC','Signal'}) do
+        local label,value=c(suffix=='Signal' and 'SignalLabel' or suffix..'Label'),c(suffix)
         assert(label:GetX(false)+label:GetW()<=value:GetX(false),suffix..' label overlaps value')
     end
     before(c('Signal'),c('SignalBar'))
@@ -171,7 +203,7 @@ local function layout()
         local fillW,fillH=rectangle(track:GetOption('Shape2'))
         assert(fillW>=0 and fillW<=trackW+0.001,'Measured fill escapes track');same(fillH,bar,'Measured signal fill height')
     else assert(track:GetOption('Shape2')=='Line 0,0,0,0 | StrokeWidth 0','Unknown signal has fabricated fill') end
-    for _,spec in ipairs({{c('Rule'),c('Tx'),c('Signal')},{n('TrafficRule'),n('InRate'),n('Grid')}}) do
+    for _,spec in ipairs({{c('Rule'),c('Tx'),c('SignalLabel')},{n('TrafficRule'),n('InRate'),n('Grid')}}) do
         local rule,previous,following=spec[1],spec[2],spec[3]
         local stroke=formula(assert(rule:GetOption('Shape'):match('StrokeWidth%s+([^|]+)')))
         same(stroke,variable('DividerThickness')*scale,'Section divider thickness')
@@ -189,6 +221,9 @@ local function layout()
     end
     assert(n('OutRate'):GetX(false)+n('OutRate'):GetW()<=variable('ContentX')+variable('ContentWidth')+1,'OUT readout escapes the content width')
     before(c('SignalBar'),n('InRate'))
+    before(n('InRate'),n('SpeedValue'));before(n('SpeedValue'),n('TrafficRule'))
+    role(n('SpeedLabel'),'FontSize','TextColor');role(n('SpeedValue'),'FontSize','TextColor')
+    assert(n('SpeedLabel'):GetX(false)+n('SpeedLabel'):GetW()<=n('SpeedValue'):GetX(false)+1,'Speed label overlaps value')
     local innerBottom=variable('Inset')+panelPx-variable('BorderThickness')*scale
     assert(n('Grid'):GetY(false)+n('Grid'):GetH()<=innerBottom,'Graph enters inside panel border')
     return glyphs,expectedW,expectedH,bar
@@ -204,7 +239,7 @@ local function providers()
     for _,suffix in ipairs({'Alias','Description','Guid','Status','State'}) do
         assert(SKIN:GetMeasure('MeasureConnection'..suffix)==nil,'Duplicated connection identity measure returned')
     end
-    for _,suffix in ipairs({'Type','IP','Gateway','RxLink','TxLink'}) do
+    for _,suffix in ipairs({'Type','IP','Mask','Gateway','MAC','DNS','Internet','RxLink','TxLink'}) do
         local measure=assert(SKIN:GetMeasure('MeasureConnection'..suffix),'Missing connection measure')
         assert(measure:GetNumberOption('UpdateDivider')==2,'Connection metadata cadence changed')
         assert(conn:GetNumberOption('BankDivider')==2,'Controller bank divider differs from the connection bank')
@@ -219,7 +254,7 @@ local function providers()
         local index=measure:GetNumberOption('WiFiIntfID');assert(index>=0 and index<=63 and index==math.floor(index),'Unsafe Wi-Fi index')
         if disabled then assert(measure:GetNumberOption('Disabled')==1 and index==0,'Invalid/off Wi-Fi was queried') end
     end
-    assert(c('Type'):GetOption('Text')~='Resolving adapter...' and c('Name'):GetOption('Text')~='Adapter information','A controller did not render')
+    assert(c('Line1'):GetOption('Text')~='Resolving adapter...' and c('Name'):GetOption('Text')~='Adapter information','A controller did not render')
     for _,direction in ipairs({'In','Out'}) do
         local graph,grid=n(direction..'Graph'),n('Grid')
         same(controller:GetNumberOption('GraphHeight'),variable('NetworkGraphHeight')*variable('Scale'),'Controller graph height')
@@ -236,7 +271,7 @@ local function providers()
     if kind=='invalid-nic' then
         assert(controller:GetValue()==0 and count==0,'Invalid adapter fabricated traffic/history')
         assert(n('InRate'):GetOption('Text')=='--' and n('OutRate'):GetOption('Text')=='--','Invalid NIC exposes rates')
-        for _,suffix in ipairs({'IP','Gateway','Rx','Tx'}) do assert(c(suffix):GetOption('Text')=='--','Invalid NIC exposes fallback '..suffix) end
+        for _,suffix in ipairs({'IP','Gateway','DNS','MAC','Internet','Rx','Tx'}) do assert(c(suffix):GetOption('Text')=='--','Invalid NIC exposes fallback '..suffix) end
     elseif controller:GetValue()==1 then
         assert(count>=1 and n('InRate'):GetOption('Text')~='--' and n('OutRate'):GetOption('Text')~='--','Valid traffic lacks readings/history')
     end
@@ -246,19 +281,80 @@ local function providers()
         else assert(shape=='Line 1,1,1,1 | StrokeWidth 0','Missing/singleton history fabricated a segment') end
     end
     if disabled then assert(not c('Signal'):GetOption('Text'):match('%d'),'Unavailable Wi-Fi invents numeric signal') end
-    if kind=='wifi-off' then assert(c('SSID'):GetOption('Text')=='' and c('Radio'):GetOption('Text')=='' and c('Band'):GetOption('Text')=='','Wi-Fi off state must leave the SSID and radio lines blank') end
-    if kind=='invalid-wifi' then assert(c('SSID'):GetOption('Text')=='Check Wi-Fi settings','Malformed Wi-Fi state missing') end
+    if kind=='wifi-off' then assert(c('Line1'):GetOption('Text')=='Wi-Fi' and c('Line2'):GetOption('Text')=='Details off','Wi-Fi off state differs') end
+    if kind=='invalid-wifi' then assert(c('Line2'):GetOption('Text')=='Check Wi-Fi settings','Malformed Wi-Fi state missing') end
+    local simulated={['sim-wifi']={'Synthetic WLAN','Wi-Fi 6 | ','Signal','87%'},['sim-ethernet']={'Ethernet','Wired','Link use','3%'},['sim-lookups']={'Ethernet','Wired','Link use','3%'},
+        ['sim-speed-testing']={'Ethernet','Wired','Link use','3%'},['sim-speed-done']={'Ethernet','Wired','Link use','3%'},
+        ['sim-other']={'Other connection','Work VPN','Link use','3%'},['sim-disconnected']={'Not connected','--','Link use','--'},
+        ['sim-wifi-down']={'Wi-Fi','Not connected','Signal','--'},['sim-wifi-weak']={'Synthetic WLAN','Wi-Fi 6 | ','Signal','40%'},
+        ['sim-wifi-joining']={'Synthetic WLAN','Pending','Signal','--'},['sim-radio-off']={'Wi-Fi','Turned off','Signal','--'},
+        ['sim-queries-off']={'Wi-Fi','Details off','Signal','--'}}
+    local expected=simulated[kind]
+    if expected then
+        for index,suffix in ipairs({'Line1','Line2','SignalLabel','Signal'}) do
+            local shown=c(suffix):GetOption('Text')
+            assert(shown:sub(1,#expected[index])==expected[index],'Simulated '..suffix..' differs: '..shown)
+        end
+        local up=not (kind:match('down$') or kind=='sim-disconnected' or kind=='sim-wifi-joining' or kind=='sim-radio-off')
+        assert((c('IP'):GetOption('Text')=='192.0.2.2/24')==up and (controller:GetValue()==1)==up,'Simulated addresses or traffic differ: '..c('IP'):GetOption('Text')..' / '..controller:GetValue()..' / '..c('Signal'):GetOption('Text'))
+        assert(c('Internet'):GetOption('Text')==(up and 'Connected' or 'No internet'),'Simulated internet status differs')
+        local outsideText=kind=='sim-lookups' and {PublicIP='2001:0db8:85a3:0000:0000:8a2e:0370:7334',Provider='Example Net',Ping='<1 ms'} or {PublicIP='Off',Provider='Off',Ping='Off'}
+        for suffix,wanted in pairs(outsideText) do assert(c(suffix):GetOption('Text')==wanted,suffix..' differs: '..c(suffix):GetOption('Text')) end
+    end
+    if kind=='sim-lookups' then
+        local whole=c('PublicIPFull'):GetOption('Text')
+        assert((whole:gsub('\n',''))=='2001:0db8:85a3:0000:0000:8a2e:0370:7334','Whole address differs: '..whole)
+        -- The narrow case is captured as it looks on hover; the other keeps the shortened row.
+        if variable('Scale')<1 then SKIN:Bang('!ShowMeter','MeterConnectionPublicIPFull');SKIN:Bang('!Redraw') end
+    end
     return controller:GetValue(),conn:GetValue(),count
+end
+local function rowText()
+    return SKIN:GetMeter('MeterNetworkSpeedLabel'):GetOption('Text')..'; '..SKIN:GetMeter('MeterNetworkSpeedValue'):GetOption('Text')
+end
+local function toggle() SKIN:Bang('!CommandMeasure','MeasureNetworkController','SpeedRecord()') end
+-- Records through the controller's own function (never the click, which opens a
+-- browser). True once the case has reached the state it is named for: the
+-- "testing" case stays in its window for its capture, the "done" case stops it.
+local function speedState(case)
+    if ticks==3 then record.idle=rowText();heights.idle=SKIN:GetH();toggle() end
+    if ticks<8 then return false end
+    if not record.testing and (rowText():match('Mbit/s$') or ticks>=20) then
+        record.testing=rowText();heights.testing=SKIN:GetH()
+        if case=='sim-speed-done' then toggle();record.done=rowText();heights.done=SKIN:GetH() end
+    end
+    return record.testing~=nil
+end
+local function speedChecks(case)
+    local done=case=='sim-speed-done'
+    assert(record.idle=='Speed test; Run in browser','Row before a test: '..tostring(record.idle))
+    assert(record.testing=='Testing; 30.0 / 2.00 Mbit/s','Row during a test: '..tostring(record.testing))
+    if done then assert(record.done=='Peak seen; 30.0 / 2.00 Mbit/s','Row after a test: '..tostring(record.done)) end
+    assert(rowText()==(done and record.done or record.testing),'Row at report: '..rowText())
+    assert(heights.idle==heights.testing and heights.testing==SKIN:GetH() and (not done or heights.done==SKIN:GetH()),
+        string.format('Window height changed with the row: %s/%s/%s/%s',tostring(heights.idle),tostring(heights.testing),tostring(heights.done),tostring(SKIN:GetH())))
 end
 function Update()
     ticks=ticks+1
     if ticks==1 then local ok,err=pcall(prepareGlyphs);if not ok then probeError=tostring(err) end end
+    local speedCase=SELF:GetOption('CaseKind'):match('^sim%-speed')
+    local speedReady=not speedCase or speedState(SELF:GetOption('CaseKind'))
     if ticks==8 then local ok,err=pcall(updateLiveGlyphs);if not ok then probeError=tostring(err) end end
-    if ticks~=10 then return 0 end
+    if ticks<10 or reported or (not speedReady and ticks<25) then return 0 end
+    -- A tick stalled by loading many panels restarts traffic sampling (two ticks, then the
+    -- next connection bank tick), so give a live state until tick 25 to read its samples.
+    local sampling=SKIN:GetMeter('MeterNetworkInRate'):GetOption('Text')=='--'
+    local case=SELF:GetOption('CaseKind')
+    -- The Link use bar reads those speeds up to one bank tick after they return.
+    if (case=='sim-ethernet' or case=='sim-other' or case=='sim-lookups' or speedCase) and SKIN:GetMeter('MeterConnectionSignal'):GetOption('Text')=='--' then sampling=true end
+    if sampling and ticks<25 and case~='invalid-nic' and not case:match('down$') and case~='sim-disconnected'
+        and case~='sim-wifi-joining' and case~='sim-radio-off' then return 0 end
+    reported=true
     local ok,result=pcall(function()
         local glyphs,w,h,bar=layout();local network,connection,count=providers()
+        if speedCase then speedChecks(SELF:GetOption('CaseKind')) end
         return string.format('PASS combined width=%g scale=%g columns=%g bar=%g/%gpx size=%dx%d kind=%s controllers=%g/%g samples=%d signal=%s glyphs=%d',
-            variable('ColumnWidth'),variable('Scale'),variable('Columns'),variable('DataBarThickness'),bar,w,h,SELF:GetOption('CaseKind'),network,connection,count,c('Signal'):GetOption('Text'),glyphs)
+            variable('ColumnWidth'),variable('Scale'),1+variable('NetworkTwo'),variable('DataBarThickness'),bar,w,h,SELF:GetOption('CaseKind'),network,connection,count,c('Signal'):GetOption('Text'),glyphs)
     end)
     local file=assert(io.open(SELF:GetOption('ResultFile'),'wb'));file:write(ok and result or 'FAIL '..tostring(result));file:close()
     return ok and 1 or -1

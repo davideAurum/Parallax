@@ -36,9 +36,17 @@ $allowed = @(
     'Parameter=-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "TvProvider.ps1" -Command "Stop" -Quiet',
     'LeftMouseUpAction=["powershell.exe" "-NoLogo" "-NoProfile" "-ExecutionPolicy" "Bypass" "-NoExit" "-File" "#@#Modules\Media\TvQueue\TvProvider.ps1" "-Command" "Pair"][!CommandMeasure MeasureTvConnections "PairOpened()"]')
 if (Compare-Object $launches $allowed) { throw "The panel's launch actions changed:`n$($launches -join "`n")" }
+# Everything else the panel opens from a click: the bundled queue guide and the
+# WebNowPlaying page. It writes no setting.
+$opens = @([regex]::Matches($source, '(?im)^(?!\s*;)[^\r\n]*\[\s*"[^\r\n]*') | ForEach-Object { $_.Value.Trim() } | Where-Object { $_ -notmatch 'powershell|\.ps1' })
+$allowedOpens = @(
+    'LeftMouseUpAction=["#@#Modules\Media\Queue\README.md"]',
+    'LeftMouseUpAction=["https://wnp.keifufu.dev/rainmeter/getting-started"]')
+if (Compare-Object $opens $allowedOpens) { throw "What the panel opens changed:`n$($opens -join "`n")" }
+if ($source -match '(?im)^(?!\s*;)[^\r\n]*!\w*WriteKeyValue') { throw 'The panel must not write settings.' }
 $plugins = @([regex]::Matches($source, '(?im)^Plugin=[^\r\n]*') | ForEach-Object { $_.Value.Trim() })
 if ($plugins.Count -ne 2 -or @($plugins | Where-Object { $_ -cne 'Plugin=RunCommand' }).Count) { throw 'Only the Disconnect and TV control hosts are plugins.' }
-Write-Output 'PASS: launches are the sign-in and Pair clicks, the confirmed Disconnect and the TV control host only.'
+Write-Output 'PASS: launches are the sign-in and Pair clicks, the confirmed Disconnect and the TV control host only; it opens the guide and the plugin page and writes no setting.'
 
 $harness = @'
 -- Test-only harness.
@@ -53,8 +61,11 @@ local slots = {
     { 'MeterPluginState', { 'Plugin installed', 'Plugin missing' } },
     { 'MeterHWiNFOState', { 'Running', 'Open Sensors', 'Not running' } },
     { 'MeterUpdateState', { 'Daily, GitHub', 'Off', 'Off in this copy', 'Custom' } },
-    { 'MeterSourceName', { 'Spotify detection', 'WebNowPlaying', 'HWiNFO', 'Update check' } },
-    { 'MeterSourceLink', { 'Media settings', 'Setup guide', 'CPU settings', 'Global Settings' }, true },
+    { 'MeterSourceName', { 'Spotify detection', 'WebNowPlaying', 'HWiNFO', 'Update check', 'Outside lookups', 'Speed test' } },
+    { 'MeterLookupsState', { 'On', 'Off', 'Custom' } },
+    { 'MeterSpeedTestState', { 'On click' } },
+    { 'MeterSitesDetail', { 'Lookups: ipwho.is and 1.1.1.1. Test: speedtest.net.' } },
+    { 'MeterSourceLink', { 'Media settings', 'Setup guide', 'CPU settings', 'Global Settings', 'Network settings' }, true },
     { 'MeterSignIn', { 'Sign in', 'Sign in again' }, true },
     { 'MeterDisconnect', { 'Disconnect', 'Disconnect?' }, true },
     { 'MeterSpotifyDetail', { 'The local app data folder was not found.', 'Finish in the console and the browser.',
@@ -122,6 +133,7 @@ function Update()
         add('spotify=' .. text('MeterSpotifyState') .. '|' .. text('MeterSpotifyDetail') .. '|' .. text('MeterSignIn')
             .. '|' .. (SKIN:GetMeter('MeterDisconnect'):GetW() > 0 and 'disconnect' or 'none'))
         add('source=' .. text('MeterSourceState'))
+        add('lookups=' .. text('MeterLookupsState'))
         add('window=' .. SKIN:GetW() .. 'x' .. SKIN:GetH())
         local worst = 0
         for _, slot in ipairs(slots) do
@@ -175,6 +187,9 @@ foreach ($variant in @(
         $globalText = [regex]::Replace($globalText, "(?m)^$($pair[0])=[^\r\n]*", "$($pair[0])=$($pair[1])")
     }
     Write-RunFile $globalPath $globalText
+    # The staged copy only: the panel must show the saved switch.
+    $networkPath = Join-Path $parallaxRoot '@Resources\User\Network.inc'
+    Write-RunFile $networkPath ((Get-Content -LiteralPath $networkPath -Raw) -replace '(?m)^NetworkOutsideLookups=0', 'NetworkOutsideLookups=1')
     $reportPath = Join-Path $runRoot 'connections-report.txt'
     $harnessPath = Join-Path $runRoot 'ConnectionsHarness.lua'
     $controllerPath = Join-Path $parallaxRoot '@Resources\Modules\Connections\Connections.lua'
@@ -204,7 +219,7 @@ foreach ($variant in @(
         $report = @(Get-Content -LiteralPath $reportPath)
         Write-Output "--- $($variant.Name): width $($variant.Width), scale $($variant.Scale), body $($variant.Font) pt"
         $report | Where-Object { $_ -and $_ -ne 'DONE' } | Write-Output
-        foreach ($line in 'suite=PASS', 'spotify=Signed in|Queue and playback control. Playlists not checked yet.|Sign in again|disconnect', 'source=On',
+        foreach ($line in 'suite=PASS', 'spotify=Signed in|Queue and playback control. Playlists not checked yet.|Sign in again|disconnect', 'source=On', 'lookups=On',
                 'update-before=Daily, GitHub', 'update-after=Off') {
             if ($report -notcontains $line) { $failures.Add("$($variant.Name): expected '$line'") }
         }

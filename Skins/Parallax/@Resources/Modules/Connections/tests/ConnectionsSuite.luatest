@@ -23,7 +23,7 @@ function Suite.run(path)
     local PLUGIN = 'C:\\Settings\\Plugins\\WebNowPlaying.dll'
     local TEXTS = {}
     for _, name in ipairs({ 'SpotifyState', 'SpotifyDetail', 'SignIn', 'Disconnect', 'SourceState', 'PluginState',
-        'HWiNFOState', 'UpdateState', 'Status' }) do TEXTS['Meter' .. name] = true end
+        'HWiNFOState', 'UpdateState', 'LookupsState', 'Status' }) do TEXTS['Meter' .. name] = true end
 
     -- files: path -> content, or false for one that exists but cannot be opened.
     local function fixture(files, options)
@@ -389,6 +389,28 @@ function Suite.run(path)
         eq(on.text.MeterUpdateState, 'Daily, GitHub')
     end)
 
+    test('outside lookups as the Network meter saved them', function()
+        local network = RESOURCES .. 'User\\Network.inc'
+        local f = fixture({})
+        local function shows(data, text, color, label)
+            f.files[network] = data
+            f.env.Update()
+            eq(f.text.MeterLookupsState, text, label)
+            eq(f.color.MeterLookupsState, color, label)
+        end
+        shows(nil, 'Off', '#MutedColor#', 'no file')
+        shows('[Variables]\r\nColumns=1\r\n', 'Off', '#MutedColor#', 'no key')
+        shows('[Variables]\r\nNetworkOutsideLookups=1\r\n', 'On', '#GoodColor#', 'on')
+        shows(false, 'On', '#GoodColor#', 'an unreadable file changes nothing')
+        shows('NetworkOutsideLookups=0\n', 'Off', '#MutedColor#', 'off')
+        shows('NetworkOutsideLookups=yes\n', 'Custom', '#MutedColor#', 'other text')
+        shows('NetworkOutsideLookups=\n', 'Custom', '#MutedColor#', 'empty')
+        shows('networkoutsidelookups = 1 \n', 'On', '#GoodColor#', 'case and spaces')
+        shows('NetworkOutsideLookups=1\nNetworkOutsideLookups=0\n', 'Off', '#MutedColor#', 'the last one counts')
+        shows('; NetworkOutsideLookups=1\n', 'Off', '#MutedColor#', 'a comment')
+        shows(('[Variables]\r\nNetworkOutsideLookups=1\r\n'):gsub('.', '%0\0'), 'On', '#GoodColor#', 'UTF-16')
+    end)
+
     test('no usable data folder', function()
         for _, options in ipairs({ { noLocal = true }, { localRoot = 'relative\\path' }, { localRoot = 'C:\\bad"path' }, { localRoot = '\\\\server\\share' } }) do
             local f = fixture({}, options)
@@ -422,7 +444,7 @@ function Suite.run(path)
         f.env.Update()
         local allowed = { [SPOTIFY .. 'tokens.dpapi'] = true, [SPOTIFY .. 'client.json'] = true, [SPOTIFY .. 'queue.snapshot'] = true,
             [SPOTIFY .. 'playlists.snapshot'] = true, [SOURCE .. 'source.snapshot'] = true, [SOURCE .. 'enabled.intent'] = true,
-            [RESOURCES .. 'User\\Media.inc'] = true, [PLUGIN] = true, ['C:\\Program\\Plugins\\WebNowPlaying.dll'] = true }
+            [RESOURCES .. 'User\\Media.inc'] = true, [RESOURCES .. 'User\\Network.inc'] = true, [PLUGIN] = true, ['C:\\Program\\Plugins\\WebNowPlaying.dll'] = true }
         for name in pairs(f.opened) do ok(allowed[name], 'unexpected file ' .. name) end
     end)
 

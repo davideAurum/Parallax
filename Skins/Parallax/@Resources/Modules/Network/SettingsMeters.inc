@@ -226,7 +226,7 @@ Y=(#Inset#+186*#Scale#)
 Text=>
 LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('PanelHeight',1)"]
 
-[MeterNetworkSettingsInCeilingRow]
+[MeterNetworkSettingsLookupsRow]
 Meter=Shape
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+242*#Scale#)
@@ -234,56 +234,33 @@ X=(#ContentX#+150*#Scale#)
 W=(#ContentWidth#-150*#Scale#)
 H=(20*#Scale#)
 Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #GraphBackgroundColor# | StrokeWidth 0
-; Backing is passive. Labels and separated controls declare their own hit targets.
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleOutsideLookups()"]
 
-[MeterNetworkSettingsInCeilingLabel]
+[MeterNetworkSettingsLookupsLabel]
 Meter=String
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+244*#Scale#)
 X=#ContentX#
-W=(144*#Scale#)
+W=(148*#Scale#)
 H=(18*#Scale#)
 Padding=0,0,0,0
-Text=Inbound (Mbit/s)
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkInCeilingMbps')"]
+Text=Public IP, provider, ping
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleOutsideLookups()"]
 
-[MeterNetworkSettingsInCeilingDecrease]
+[MeterNetworkSettingsLookupsValue]
 Meter=String
-MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
-X=(#ContentX#+159*#Scale#)
-Y=(#Inset#+243*#Scale#)
-Text=<
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkInCeilingMbps',-1)"]
-
-[MeterNetworkSettingsInCeilingFrame]
-Meter=Shape
-MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
-X=(#ContentX#+172*#Scale#)
+MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
 Y=(#Inset#+242*#Scale#)
-W=(#ContentWidth#-194*#Scale#)
-H=(20*#Scale#)
-Shape=Rectangle (#Scale#/2),(#Scale#/2),(#ContentWidth#-195*#Scale#),(19*#Scale#),(2*#Scale#) | Fill Color #GraphBackgroundColor# | Stroke Color #BorderColor# | StrokeWidth #Scale#
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkInCeilingMbps')"]
-
-[MeterNetworkSettingsInCeilingValue]
-Meter=String
-MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
-X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
-Y=(#Inset#+243*#Scale#)
-W=(#ContentWidth#-200*#Scale#)
+X=(#ContentX#+150*#Scale#)
+W=(#ContentWidth#-156*#Scale#)
 H=(18*#Scale#)
+Padding=(3*#Scale#),#Scale#,(3*#Scale#),#Scale#
+StringAlign=Left
+SolidColor=0,0,0,0
 Text=...
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkInCeilingMbps')"]
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleOutsideLookups()"]
 
-[MeterNetworkSettingsInCeilingIncrease]
-Meter=String
-MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
-X=(#ContentX#+#ContentWidth#-9*#Scale#)
-Y=(#Inset#+243*#Scale#)
-Text=>
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkInCeilingMbps',1)"]
-
-[MeterNetworkSettingsOutCeilingRow]
+[MeterNetworkSettingsPingRow]
 Meter=Shape
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+270*#Scale#)
@@ -293,7 +270,7 @@ H=(20*#Scale#)
 Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #GraphBackgroundColor# | StrokeWidth 0
 ; Backing is passive. Labels and separated controls declare their own hit targets.
 
-[MeterNetworkSettingsOutCeilingLabel]
+[MeterNetworkSettingsPingLabel]
 Meter=String
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+272*#Scale#)
@@ -301,18 +278,18 @@ X=#ContentX#
 W=(144*#Scale#)
 H=(18*#Scale#)
 Padding=0,0,0,0
-Text=Outbound (Mbit/s)
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkOutCeilingMbps')"]
+Text=Ping every (s)
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkPingSeconds')"]
 
-[MeterNetworkSettingsOutCeilingDecrease]
+[MeterNetworkSettingsPingDecrease]
 Meter=String
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+159*#Scale#)
 Y=(#Inset#+271*#Scale#)
 Text=<
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkOutCeilingMbps',-1)"]
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkPingSeconds',-1)"]
 
-[MeterNetworkSettingsOutCeilingFrame]
+[MeterNetworkSettingsPingFrame]
 Meter=Shape
 MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#)
@@ -320,9 +297,9 @@ Y=(#Inset#+270*#Scale#)
 W=(#ContentWidth#-194*#Scale#)
 H=(20*#Scale#)
 Shape=Rectangle (#Scale#/2),(#Scale#/2),(#ContentWidth#-195*#Scale#),(19*#Scale#),(2*#Scale#) | Fill Color #GraphBackgroundColor# | Stroke Color #BorderColor# | StrokeWidth #Scale#
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkOutCeilingMbps')"]
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkPingSeconds')"]
 
-[MeterNetworkSettingsOutCeilingValue]
+[MeterNetworkSettingsPingValue]
 Meter=String
 MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
@@ -330,15 +307,15 @@ Y=(#Inset#+271*#Scale#)
 W=(#ContentWidth#-200*#Scale#)
 H=(18*#Scale#)
 Text=...
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkOutCeilingMbps')"]
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('NetworkPingSeconds')"]
 
-[MeterNetworkSettingsOutCeilingIncrease]
+[MeterNetworkSettingsPingIncrease]
 Meter=String
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#-9*#Scale#)
 Y=(#Inset#+271*#Scale#)
 Text=>
-LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkOutCeilingMbps',1)"]
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkPingSeconds',1)"]
 
 [MeterNetworkSettingsWiFiEnabledRow]
 Meter=Shape
@@ -431,6 +408,40 @@ Y=(#Inset#+384*#Scale#)
 Text=>
 LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('NetworkWiFiInterface',1)"]
 
+[MeterNetworkSettingsLevelIconRow]
+Meter=Shape
+MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
+Y=(#Inset#+411*#Scale#)
+X=(#ContentX#+150*#Scale#)
+W=(#ContentWidth#-150*#Scale#)
+H=(20*#Scale#)
+Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #GraphBackgroundColor# | StrokeWidth 0
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFiLevelIcon()"]
+
+[MeterNetworkSettingsLevelIconLabel]
+Meter=String
+MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
+Y=(#Inset#+413*#Scale#)
+X=#ContentX#
+W=(144*#Scale#)
+H=(18*#Scale#)
+Padding=0,0,0,0
+Text=Changing Wi-Fi icon
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFiLevelIcon()"]
+
+[MeterNetworkSettingsLevelIconValue]
+Meter=String
+MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
+Y=(#Inset#+411*#Scale#)
+X=(#ContentX#+150*#Scale#)
+W=(#ContentWidth#-156*#Scale#)
+H=(18*#Scale#)
+Padding=(3*#Scale#),#Scale#,(3*#Scale#),#Scale#
+StringAlign=Left
+SolidColor=0,0,0,0
+Text=...
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFiLevelIcon()"]
+
 [MeterNetworkSettingsTrafficSection]
 Meter=String
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
@@ -442,13 +453,13 @@ Meter=Shape
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+95*#Scale#)
 
-[MeterNetworkSettingsHistorySection]
+[MeterNetworkSettingsLookupSection]
 Meter=String
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
 Y=(#Inset#+215*#Scale#)
-Text=History scales
+Text=Outside lookups
 
-[MeterNetworkSettingsHistoryRule]
+[MeterNetworkSettingsLookupRule]
 Meter=Shape
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+236*#Scale#)
@@ -467,46 +478,37 @@ Y=(#Inset#+349*#Scale#)
 [MeterNetworkSettingsActionsSection]
 Meter=String
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
-Y=(#Inset#+459*#Scale#)
+Y=(#Inset#+463*#Scale#)
 Text=Open and apply
 
 [MeterNetworkSettingsActionsRule]
 Meter=Shape
 MeterStyle=StyleRule | StyleNetworkSettingsUI
-Y=(#Inset#+480*#Scale#)
+Y=(#Inset#+484*#Scale#)
 
-[MeterNetworkSettingsCeilingHint]
+[MeterNetworkSettingsLookupHint]
 Meter=String
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
 Y=(#Inset#+298*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
-Text=Click a number to type its value.
+Text=On asks ipwho.is and pings 1.1.1.1.
 
 [MeterNetworkSettingsWiFiHint]
 Meter=String
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+411*#Scale#)
+Y=(#Inset#+439*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
-Text=WLAN index is separate from the traffic adapter.
-
-[MeterNetworkSettingsWiFiHint2]
-Meter=String
-MeterStyle=StyleLabel | StyleNetworkSettingsUI
-X=#ContentX#
-Y=(#Inset#+429*#Scale#)
-W=#ContentWidth#
-H=(18*#Scale#)
-Text=Verify the SSID after changing its source.
+Text=WLAN index is not the adapter: check the SSID.
 
 [MeterNetworkSettingsStatus]
 Meter=String
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+552*#Scale#)
+Y=(#Inset#+556*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
 Text=Changes save immediately. File edits need Apply.
@@ -515,7 +517,7 @@ Text=Changes save immediately. File edits need Apply.
 Meter=String
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+570*#Scale#)
+Y=(#Inset#+574*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
 Text=Closing settings leaves Network running.
@@ -524,7 +526,7 @@ Text=Closing settings leaves Network running.
 Meter=String
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#/2)
-Y=(#Inset#+498*#Scale#)
+Y=(#Inset#+502*#Scale#)
 W=#ContentWidth#
 H=(24*#Scale#)
 Padding=0,0,0,0
@@ -537,7 +539,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenPanel('Network')"
 Meter=String
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
 X=(#ContentX#+0*((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+530*#Scale#)
+Y=(#Inset#+534*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0
@@ -550,7 +552,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenFile()"]
 Meter=String
 MeterStyle=StyleButton | StyleNetworkSettingsUI
 X=(#ContentX#+1*((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+530*#Scale#)
+Y=(#Inset#+534*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0

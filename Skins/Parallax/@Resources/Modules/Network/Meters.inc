@@ -58,7 +58,7 @@ LeftMouseUpAction=[!ActivateConfig "Parallax\Network\Settings" "Settings.ini"]
 [MeterNetworkInCaret]
 Meter=Shape
 X=#ContentX#
-Y=(#Inset#+216*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+34*#Scale#+#DataBarThicknessPx#)
 W=(10*#Scale#)
 H=(10*#Scale#)
 Shape=Line (1*#Scale#),(3*#Scale#),(4*#Scale#),(6*#Scale#) | Stroke Color #NetworkInColor# | StrokeWidth (Max(1,2*#Scale#))
@@ -71,7 +71,7 @@ Meter=String
 Group=ParallaxIdleFreeze
 MeterStyle=StyleLabel
 X=(#ContentX#+11*#Scale#)
-Y=(#Inset#+212*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+30*#Scale#+#DataBarThicknessPx#)
 W=(#ContentWidth#/2-11*#Scale#)
 H=(18*#Scale#)
 FontColor=#NetworkInColor#
@@ -80,7 +80,7 @@ Text=--
 [MeterNetworkOutCaret]
 Meter=Shape
 X=(#ContentX#+#ContentWidth#/2)
-Y=(#Inset#+216*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+34*#Scale#+#DataBarThicknessPx#)
 W=(10*#Scale#)
 H=(10*#Scale#)
 Shape=Line (1*#Scale#),(6*#Scale#),(4*#Scale#),(3*#Scale#) | Stroke Color #NetworkOutColor# | StrokeWidth (Max(1,2*#Scale#))
@@ -93,16 +93,61 @@ Meter=String
 Group=ParallaxIdleFreeze
 MeterStyle=StyleLabel
 X=(#ContentX#+#ContentWidth#/2+11*#Scale#)
-Y=(#Inset#+212*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+30*#Scale#+#DataBarThicknessPx#)
 W=(#ContentWidth#/2-11*#Scale#)
 H=(18*#Scale#)
 FontColor=#NetworkOutColor#
 Text=--
 
+; The speed test row, directly under the live speeds: a click opens the test site
+; in the browser and Network.lua keeps the peak in and out this meter sees. The
+; meter itself contacts nothing. One transparent hit area covers the row.
+[MeterNetworkSpeedHit]
+Meter=Image
+X=#ContentX#
+Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)
+W=#ContentWidth#
+H=(18*#Scale#)
+SolidColor=0,0,0,1
+UpdateDivider=-1
+MouseActionCursor=1
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]
+
+[MeterNetworkSpeedLabel]
+Meter=String
+Group=ParallaxIdleFreeze
+MeterStyle=StyleLabel
+X=#ContentX#
+Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)
+W=(66*#Scale#)
+H=(18*#Scale#)
+Text=Speed test
+MouseActionCursor=1
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]
+
+; "in / out unit" while testing and after; the two numbers take the traffic colors.
+[MeterNetworkSpeedValue]
+Meter=String
+Group=ParallaxIdleFreeze
+MeterStyle=StyleLabel
+X=(#ContentX#+#ContentWidth#)
+Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)
+W=(#ContentWidth#-66*#Scale#)
+H=(18*#Scale#)
+StringAlign=Right
+FontColor=#TextColor#
+InlineSetting=Color | #NetworkInColor#
+InlinePattern=^([0-9.]+) /
+InlineSetting2=Color | #NetworkOutColor#
+InlinePattern2=/ ([0-9.]+)
+Text=Run in browser
+MouseActionCursor=1
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]
+
 [MeterNetworkTrafficRule]
 Meter=Shape
 MeterStyle=StyleRule
-Y=(#Inset#+234*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+70*#Scale#+#DataBarThicknessPx#)
 
 ; One graph at the suite's shared graph height, IN and OUT overlaid on one grid.
 ; Network.lua rescales its axis to the largest sample in the 60-sample window
@@ -110,7 +155,7 @@ Y=(#Inset#+234*#Scale#+#DataBarThicknessPx#)
 [MeterNetworkGrid]
 Meter=Shape
 X=#ContentX#
-Y=(#Inset#+240*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+76*#Scale#+#DataBarThicknessPx#)
 W=#ContentWidth#
 H=(#NetworkGraphHeight#*#Scale#)
 Shape=Rectangle 0.5,0.5,(#ContentWidth#-1),(#NetworkGraphHeight#*#Scale#-1),(2*#Scale#) | Fill Color #GraphBackgroundColor# | Stroke Color #BorderColor# | StrokeWidth 1
@@ -124,7 +169,7 @@ AntiAlias=1
 Meter=Shape
 Group=ParallaxIdleFreeze
 X=#ContentX#
-Y=(#Inset#+240*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+76*#Scale#+#DataBarThicknessPx#)
 W=#ContentWidth#
 H=(#NetworkGraphHeight#*#Scale#)
 Shape=Rectangle 0,0,#ContentWidth#,(#NetworkGraphHeight#*#Scale#) | Fill Color 0,0,0,0 | StrokeWidth 0
@@ -138,7 +183,7 @@ AntiAlias=1
 Meter=Shape
 Group=ParallaxIdleFreeze
 X=#ContentX#
-Y=(#Inset#+240*#Scale#+#DataBarThicknessPx#)
+Y=(#NetworkLower#+76*#Scale#+#DataBarThicknessPx#)
 W=#ContentWidth#
 H=(#NetworkGraphHeight#*#Scale#)
 Shape=Rectangle 0,0,#ContentWidth#,(#NetworkGraphHeight#*#Scale#) | Fill Color 0,0,0,0 | StrokeWidth 0

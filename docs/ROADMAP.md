@@ -140,6 +140,7 @@ Semantic versioning from here on: `1.0.x` for fixes, `1.x.0` for features, and `
 - The customization items frozen out of the beta on 2026-10-28: ordering, graph ranges, warning thresholds and countdown list length. Beta users' requests decide the order.
 - RAM Meter: an obvious warning when memory is close to limiting the computer (raised 2026-11-28). Part of the frozen warning thresholds above; brief for a separate session in [handoffs/ram-pressure-warning.md](handoffs/ram-pressure-warning.md).
 - YouTube in Media, the parts not built (shelved 2026-11-28, [note](goals/youtube-playback.md)): Playlists with a Google sign-in, and up next for YouTube playing on this PC (browser extension and local helper). Still to try live: the direct TV connection for casts and the casting messages.
+- A separate VPN module, off by default (raised 2026-12-24). Not part of the Network meter, and to be discussed before any design; brief for a separate session in [handoffs/vpn-module.md](handoffs/vpn-module.md).
 - Multiple disks in Disk Meter; RAM cache and compressed-memory details; optional per-process network attribution, if the overhead justifies it.
 
 ## Feature history

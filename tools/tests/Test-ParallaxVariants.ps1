@@ -53,6 +53,8 @@ $variantSets = @(
     , @('IdlePauseMinutes=5', 'VisualizerStandby=1')
     , @('VisualizerStandby=1')
     , @('UpdateCheck=0')
+    # Network outside lookups on (Outside1.inc: WebParser, ping and their controller).
+    , @('NetworkOutsideLookups=1')
 )
 
 $assertions = 0

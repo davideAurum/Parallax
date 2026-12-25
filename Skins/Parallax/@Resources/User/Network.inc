@@ -7,8 +7,7 @@ PanelHeight=236
 NetworkInterface=Best
 ; bits uses decimal bit/s; bytes uses decimal B/s, KB/s, MB/s.
 NetworkUnits=bits
-; Independent fixed graph ceilings in decimal Mbit/s, regardless of display units.
-; Positive plain numbers only. These are graph scales, not measured link speeds.
+; No longer used by the meter; kept so an older saved file loses nothing.
 NetworkInCeilingMbps=100
 NetworkOutCeilingMbps=25
 
@@ -22,3 +21,10 @@ NetworkWiFiEnabled=1
 ; Use 0 normally. Digits 0..63 only; higher-than-present indexes may fall back to 0.
 ; Verify the displayed SSID when using multiple Wi-Fi adapters.
 NetworkWiFiInterface=0
+; Outside lookups, off by default: 1 asks https://ipwho.is/ for the public IP and
+; provider, and pings 1.1.1.1. 0 makes no request at all.
+NetworkOutsideLookups=0
+; Seconds between pings while outside lookups are on: whole number 1 to 3600.
+NetworkPingSeconds=30
+; 1 makes the Wi-Fi icon follow the signal level; 0 always shows the full icon.
+NetworkWiFiLevelIcon=1

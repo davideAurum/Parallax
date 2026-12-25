@@ -2,7 +2,13 @@
 
 Where things stand between releases: what is on `main` but not yet in a published package, and what is still open. Update this file when work lands. When a release ships, move its "On main" entries into that release's notes and clear them here. Stage goals live in [ROADMAP.md](ROADMAP.md); this file is the short list.
 
-**Latest release:** [0.1.0-alpha.18](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.18) (2026-11-28): GPU Meter's second GPU and sleeping-GPU handling, Media's YouTube TV link and player card, experimental casts, whole or zoomed cover, and room for the second-GPU line on first placement. Tagged at `0ed7e34`. Package SHA-256 `cd0db29356ccdd4ee879f6f8f9664a674911a1e19254b06752b51dd1032e7f4f`, 1,506,847 bytes (311 entries). Rainmeter 4.5.28.3936, isolated instances only:
+**Latest release:** [0.1.0-alpha.19](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.19) (2026-12-25): Network Meter's one-shape layout with two columns, optional public IP, provider and ping, and a speed test row. Tagged at `288f75a`. Package SHA-256 `45be09356a23ed216a874948fa94824555c3e66a8b93c76aa47d5c8f06979c8c`, 1,517,182 bytes (314 entries).
+
+- **Checked:** the full tests passed on `67adce2`, one version-only commit before the tag; the package structure was verified; the published feed and asset hashes match.
+- **Not run:** a clean install, an upgrade over alpha.18, `Test-ParallaxUpgrade` and Skin Installer.
+- **Network Meter, unverified:** a real network cable, and the hover on a long IPv6 address.
+
+**Previous release:** [0.1.0-alpha.18](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.18) (2026-11-28): GPU Meter's second GPU and sleeping-GPU handling, Media's YouTube TV link and player card, experimental casts, whole or zoomed cover, and room for the second-GPU line on first placement. Tagged at `0ed7e34`. Package SHA-256 `cd0db29356ccdd4ee879f6f8f9664a674911a1e19254b06752b51dd1032e7f4f`, 1,506,847 bytes (311 entries). Rainmeter 4.5.28.3936, isolated instances only:
 
 - **Package:** verified against its stage manifest. The four plugin DLLs and `EventEditor.exe` are byte for byte those of an alpha.17 package built from its tag; no other binary, no pairing, cast or runtime data.
 - **Clean install and upgrade, throwaway profiles:** 197 of 197 checks. 15 configs loaded for 45 s each time; the only log lines were the 18 for WebNowPlaying, left out on purpose. The upgrade from alpha.17 mirrored Skin Installer's settings merge with the same Windows calls; **Skin Installer itself was not run**. New keys: `MediaCoverZoom=0`, `MediaVideoCover=0`, `GPUMainGPU=0`, `GPUSecondGPU=1`.
@@ -20,8 +26,7 @@ Still unverified: from alpha.17, the sliding gradient with a real cover, a track
 
 ## On main, not in any release
 
-- **Network Meter keeps one shape on any connection:** twelve rows in two sections (internet, then this PC) with a connection icon, a bar that reads Signal on Wi-Fi and Link use otherwise, one or two columns, and optional public IP, provider and ping (off by default; README privacy text says what they contact). A saved `Columns=2`, ignored until now, takes effect. The meter is taller (228x416 at the default size), so on work areas 654 to 754 px tall a new install has RAM Meter over its bottom ([WELCOME.md](WELCOME.md#what-fits)). `Run-UnifiedSmoke`, listed above as failing for alpha.18, passes. Unverified: real Wi-Fi, a real lookup or ping, and the hover on a long IPv6 address.
-- **Network Meter has a speed test row:** a click opens speedtest.net in the browser and the row keeps the peak download and upload the meter sees for 90 seconds. It is not the site's result. The Connections panel now lists the outside lookups and the speed test. A real click and test were tried once, on the developer copy.
+Nothing yet.
 
 ## Open: before 0.2.0-beta.1
 

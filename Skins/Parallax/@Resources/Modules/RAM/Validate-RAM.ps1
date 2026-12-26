@@ -388,6 +388,11 @@ foreach ($rank in 1..5) {
         Assert-RAM ($meter.FontColor -eq '#TextColor#' -and $meter.FontSize -eq '(#FontSize#*#Scale#)') 'Process rows must inherit body typography.'
     }
 }
+foreach ($name in 'MeterRAMProcessOther', 'MeterRAMProcessOtherValue') {
+    $meter = Get-RAMMeter $name
+    Assert-RAM ($meter.Group -match 'RAMLayout' -and $meter.Group -match 'RAMProcesses' -and $meter.DynamicVariables -eq '1') 'The Other row must follow overview height and cached formatting.'
+    Assert-RAM ($meter.FontColor -eq '#TextColor#' -and $meter.FontSize -eq '(#FontSize#*#Scale#)') 'The Other row must inherit body typography.'
+}
 foreach ($kind in 'Used','Page') {
     # Legacy section suffixes and the saved RAMUseMiB selector are retained;
     # displayed values now use decimal GB and MB.
@@ -656,6 +661,10 @@ foreach ($suiteScale in 0.75, 1, 1.25, 1.5, 2) {
                 Assert-RAM ($nameBounds.X+$nameBounds.W -le $valueBounds.X) 'Process name overlaps its memory value.'
                 $previousBottom = $nameBounds.Y+$nameBounds.H
             }
+            $otherName = $meterBounds.MeterRAMProcessOther
+            $otherValue = $meterBounds.MeterRAMProcessOtherValue
+            Assert-RAM ($otherName.Y -ge $previousBottom -and $otherName.Y -eq $otherValue.Y -and $otherName.X+$otherName.W -le $otherValue.X) 'The Other row overlaps the ranks or loses column alignment.'
+            $previousBottom = $otherName.Y+$otherName.H
             Assert-RAM ($meterBounds.MeterRAMHistoryLabel.Y -ge $previousBottom) 'Bottom history section overlaps the process table.'
         }
         if (-not $utility) {

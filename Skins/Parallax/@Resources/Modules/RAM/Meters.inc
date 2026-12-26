@@ -21,14 +21,14 @@ DynamicVariables=1
 Meter=Image
 MeterStyle=StyleBounds
 ; Honor larger custom heights, while old saved 170px skins still fit the UI.
-H=(Max(#PanelHeightPx#,Round((242+#RAMInfoHeight#+#GraphHeight#+2*Max(0,#DataBarThickness#-6))*#Scale#))+#Gap#)
+H=(Max(#PanelHeightPx#,Round((260+#RAMInfoHeight#+#GraphHeight#+2*Max(0,#DataBarThickness#-6))*#Scale#))+#Gap#)
 Group=RAMLayout
 DynamicVariables=1
 
 [MeterRAMPanel]
 Meter=Shape
 MeterStyle=StylePanel
-Shape=Rectangle (#BorderThickness#*#Scale#/2),(#BorderThickness#*#Scale#/2),(#PanelWidth#-#BorderThickness#*#Scale#),(Max(#PanelHeightPx#,Round((242+#RAMInfoHeight#+#GraphHeight#+2*Max(0,#DataBarThickness#-6))*#Scale#))-#BorderThickness#*#Scale#),(#CornerRadius#*#Scale#) | Fill Color #BackgroundColor# | Stroke Color #BorderColor# | StrokeWidth (#BorderThickness#*#Scale#)
+Shape=Rectangle (#BorderThickness#*#Scale#/2),(#BorderThickness#*#Scale#/2),(#PanelWidth#-#BorderThickness#*#Scale#),(Max(#PanelHeightPx#,Round((260+#RAMInfoHeight#+#GraphHeight#+2*Max(0,#DataBarThickness#-6))*#Scale#))-#BorderThickness#*#Scale#),(#CornerRadius#*#Scale#) | Fill Color #BackgroundColor# | Stroke Color #BorderColor# | StrokeWidth (#BorderThickness#*#Scale#)
 Group=RAMLayout
 DynamicVariables=1
 
@@ -179,7 +179,7 @@ UpdateDivider=-1
 [MeterRAMHistoryLabel]
 Meter=String
 MeterStyle=StyleHeader
-Y=(#Inset#+(#RAMInfoHeight#+216+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Y=(#Inset#+(#RAMInfoHeight#+234+2*Max(0,#DataBarThickness#-6))*#Scale#)
 W=(#ContentWidth#-116*#Scale#)
 H=(18*#Scale#)
 Text=History
@@ -192,7 +192,7 @@ UpdateDivider=-1
 Meter=String
 MeterStyle=StyleLabel
 X=(#ContentX#+#ContentWidth#)
-Y=(#Inset#+(#RAMInfoHeight#+216+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Y=(#Inset#+(#RAMInfoHeight#+234+2*Max(0,#DataBarThickness#-6))*#Scale#)
 W=(110*#Scale#)
 H=(18*#Scale#)
 FontSize=(#FontSize#*#Scale#)
@@ -210,7 +210,7 @@ Group=ParallaxIdleFreeze
 ; MeasureRAMUsed (Full), or the Auto range proxy (HistoryScale1.inc sets it).
 MeasureName=#RAMHistoryMeasure#
 X=#ContentX#
-Y=(#Inset#+(#RAMInfoHeight#+236+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Y=(#Inset#+(#RAMInfoHeight#+254+2*Max(0,#DataBarThickness#-6))*#Scale#)
 W=#ContentWidth#
 H=(#GraphHeight#*#Scale#)
 LineCount=1
@@ -234,7 +234,7 @@ UpdateDivider=1
 [MeterRAMHistoryUncollected]
 Meter=Shape
 X=#ContentX#
-Y=(#Inset#+(#RAMInfoHeight#+236+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Y=(#Inset#+(#RAMInfoHeight#+254+2*Max(0,#DataBarThickness#-6))*#Scale#)
 Shape=Rectangle 0,0,(Min(#ContentWidth#,Max(0,(#ContentWidth#-[MeasureRAMHistorySamples]+2*#Scale#)*([MeasureRAMHistorySamples]<#ContentWidth#)))),(#GraphHeight#*#Scale#) | Fill Color #RAMHistoryEmptyColor#,255 | StrokeWidth 0
 Hidden=(1-#RAMShowHistory#)
 Group=RAMLayout|ParallaxIdleFreeze
@@ -245,7 +245,7 @@ UpdateDivider=1
 [MeterRAMHistoryFrame]
 Meter=Shape
 MeterStyle=StyleGraph
-Y=(#Inset#+(#RAMInfoHeight#+236+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Y=(#Inset#+(#RAMInfoHeight#+254+2*Max(0,#DataBarThickness#-6))*#Scale#)
 Shape=Rectangle 0.5,0.5,(#ContentWidth#-1),(#GraphHeight#*#Scale#-1),(2*#Scale#) | Fill Color 0,0,0,0 | Stroke Color #BorderColor# | StrokeWidth 1
 Hidden=(1-#RAMShowHistory#)
 Group=RAMLayout

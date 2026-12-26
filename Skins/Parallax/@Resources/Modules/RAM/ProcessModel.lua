@@ -42,7 +42,7 @@ local function validBytes(bytes)
         and bytes <= MAX_INTEGER and bytes == math.floor(bytes)
 end
 
-function M.Format(samples, useMB, decimals)
+function M.Format(samples, useMB, decimals, used)
     local unit, divisor = 'GB', 1000000000
     if tonumber(useMB) == 1 then unit, divisor = 'MB', 1000000 end
     decimals = tonumber(decimals) or 1
@@ -50,28 +50,37 @@ function M.Format(samples, useMB, decimals)
     decimals = math.max(0, math.min(2, math.floor(decimals)))
     local numberFormat = '%.'..decimals..'f'
     local result = {rows={}, state=''}
+    local listed = 0
+    local function display(bytes)
+        local value = bytes/divisor
+        local text = string.format(numberFormat,value)
+        -- A positive reading below the selected display precision must not
+        -- look like an actual zero-byte measurement.
+        if text == string.format(numberFormat,0) then
+            text = '<'..string.format(numberFormat,10^(-decimals))
+        end
+        return text..' '..unit
+    end
     if type(samples) == 'table' then
-        -- Preserve the provider's descending rank order; never sum or re-rank
-        -- separately read measures, which do not expose a common sample timestamp.
+        -- Preserve the provider's descending rank order; never re-rank separately
+        -- read measures, which do not expose a common sample timestamp.
         for rank = 1, MAX_ROWS do
             local sample = samples[rank]
             if type(sample) == 'table' and validBytes(sample.bytes) then
                 local name = literalName(sample.name)
                 if name then
-                    local value = sample.bytes/divisor
-                    local text = string.format(numberFormat,value)
-                    -- A positive reading below the selected display precision
-                    -- must not look like an actual zero-byte measurement.
-                    if text == string.format(numberFormat,0) then
-                        text = '<'..string.format(numberFormat,10^(-decimals))
-                    end
-                    result.rows[#result.rows+1] = {name=name, text=text..' '..unit}
+                    result.rows[#result.rows+1] = {name=name, text=display(sample.bytes)}
+                    listed = listed + sample.bytes
                 end
             end
         end
     end
     -- Missing ranks can mean no samples or unavailable counters, not measured zero.
-    if #result.rows == 0 then result.state = 'No process data' end
+    if #result.rows == 0 then result.state = 'No process data'
+    -- Other: physical memory in use that the listed rows do not account for
+    -- (other processes, shared pages, kernel and cache). An estimate, since
+    -- the total and the ranks are sampled separately; never below zero.
+    elseif validBytes(used) and used > listed then result.other = display(used-listed) end
     return result
 end
 

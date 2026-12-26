@@ -127,3 +127,18 @@ MeterStyle=StyleLabel | StyleRAMProcessValue
 Y=(#Inset#+(#RAMInfoHeight#+190+2*Max(0,#DataBarThickness#-6))*#Scale#)
 Text=
 Hidden=1
+
+; Memory in use outside the listed rows (ProcessModel.lua).
+[MeterRAMProcessOther]
+Meter=String
+MeterStyle=StyleLabel | StyleRAMProcessName
+Y=(#Inset#+(#RAMInfoHeight#+208+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Text=
+Hidden=1
+
+[MeterRAMProcessOtherValue]
+Meter=String
+MeterStyle=StyleLabel | StyleRAMProcessValue
+Y=(#Inset#+(#RAMInfoHeight#+208+2*Max(0,#DataBarThickness#-6))*#Scale#)
+Text=
+Hidden=1

@@ -2,13 +2,19 @@
 
 Where things stand between releases: what is on `main` but not yet in a published package, and what is still open. Update this file when work lands. When a release ships, move its "On main" entries into that release's notes and clear them here. Stage goals live in [ROADMAP.md](ROADMAP.md); this file is the short list.
 
-**Latest release:** [0.1.0-alpha.19](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.19) (2026-12-25): Network Meter's one-shape layout with two columns, optional public IP, provider and ping, and a speed test row. Tagged at `288f75a`. Package SHA-256 `45be09356a23ed216a874948fa94824555c3e66a8b93c76aa47d5c8f06979c8c`, 1,517,182 bytes (314 entries).
+**Latest release:** [0.1.0-alpha.20](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.20) (2026-12-26): Memory Meter's **Other** row, which shows used RAM outside the five listed programs; the panel is 18 logical px taller. Tagged at `f1de2b2`. Package SHA-256 `cfbe8c022c7c35e443763039ace7198f28ca15709409099a4b6f8091396121e0`, 1,517,536 bytes (314 entries).
+
+- **Checked:** on the tagged files, static validation, the RAM source checks (102,637 assertions) and the 20 native RAM cases, the settings geometry and idle contract tests, and the packaging and repaint-rule tests (the native and Python tests ran one commit earlier, before the version bump); the package structure was verified; against alpha.19 the only content differences are the Memory Meter files, first placement and the version; the published feed and asset hashes match.
+- **Not run:** a clean install, an upgrade over alpha.19, `Test-ParallaxUpgrade`, Skin Installer, and the other suites.
+- **Unverified:** the Other row on an installed skin.
+
+**Release before it:** [0.1.0-alpha.19](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.19) (2026-12-25): Network Meter's one-shape layout with two columns, optional public IP, provider and ping, and a speed test row. Tagged at `288f75a`. Package SHA-256 `45be09356a23ed216a874948fa94824555c3e66a8b93c76aa47d5c8f06979c8c`, 1,517,182 bytes (314 entries).
 
 - **Checked:** the full tests passed on `67adce2`, one version-only commit before the tag; the package structure was verified; the published feed and asset hashes match.
 - **Not run:** a clean install, an upgrade over alpha.18, `Test-ParallaxUpgrade` and Skin Installer.
 - **Network Meter, unverified:** a real network cable, and the hover on a long IPv6 address.
 
-**Previous release:** [0.1.0-alpha.18](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.18) (2026-11-28): GPU Meter's second GPU and sleeping-GPU handling, Media's YouTube TV link and player card, experimental casts, whole or zoomed cover, and room for the second-GPU line on first placement. Tagged at `0ed7e34`. Package SHA-256 `cd0db29356ccdd4ee879f6f8f9664a674911a1e19254b06752b51dd1032e7f4f`, 1,506,847 bytes (311 entries). Rainmeter 4.5.28.3936, isolated instances only:
+**Earlier:** [0.1.0-alpha.18](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.18) (2026-11-28): GPU Meter's second GPU and sleeping-GPU handling, Media's YouTube TV link and player card, experimental casts, whole or zoomed cover, and room for the second-GPU line on first placement. Tagged at `0ed7e34`. Package SHA-256 `cd0db29356ccdd4ee879f6f8f9664a674911a1e19254b06752b51dd1032e7f4f`, 1,506,847 bytes (311 entries). Rainmeter 4.5.28.3936, isolated instances only:
 
 - **Package:** verified against its stage manifest. The four plugin DLLs and `EventEditor.exe` are byte for byte those of an alpha.17 package built from its tag; no other binary, no pairing, cast or runtime data.
 - **Clean install and upgrade, throwaway profiles:** 197 of 197 checks. 15 configs loaded for 45 s each time; the only log lines were the 18 for WebNowPlaying, left out on purpose. The upgrade from alpha.17 mirrored Skin Installer's settings merge with the same Windows calls; **Skin Installer itself was not run**. New keys: `MediaCoverZoom=0`, `MediaVideoCover=0`, `GPUMainGPU=0`, `GPUSecondGPU=1`.

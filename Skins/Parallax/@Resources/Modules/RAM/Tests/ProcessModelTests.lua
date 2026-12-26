@@ -84,4 +84,17 @@ return function(model, check)
     local sameNames = formatted({sample('App',3000000),sample('App',2000000)},1,0)
     check(#sameNames.rows==2 and sameNames.rows[1].text=='3 MB' and sameNames.rows[2].text=='2 MB',
         'Formatter must not merge independently read ranks or fabricate a new aggregate')
+
+    -- Other: used memory outside the rows actually kept.
+    local function other(samples, used, decimals) return model.Format(samples,0,decimals or 1,used).other end
+    check(other(five,29000000000)=='24.7 GB','Other must be used memory less the listed rows')
+    check(other({sample('A',1000000000),sample('_Total',9000000000)},5000000000)=='4.0 GB',
+        'A skipped row must count toward Other')
+    check(other(five,4450000001,0)=='<1 GB','Small positive remainder displayed as zero')
+    check(other(five,4000000000)==nil,'Rows above the total must not produce a negative remainder')
+    for _,used in ipairs({0,-1,0/0,math.huge,'29000000000',false}) do
+        check(other(five,used)==nil,'Invalid used total accepted')
+    end
+    check(other(five,nil)==nil,'Missing used total accepted')
+    check(other({},29000000000)==nil,'Other must be absent without any listed row')
 end

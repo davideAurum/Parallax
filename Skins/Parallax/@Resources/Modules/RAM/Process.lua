@@ -1,5 +1,5 @@
 -- Read only UsageMonitor's cached ranks. No shell launches or file writes.
-local model, samples, lastDisplay, waitUntil, shown, texts
+local model, samples, used, lastDisplay, waitUntil, shown, texts
 -- RAMShowProcesses=0 loads ProcessMeasures0.inc: no rank measure exists, so
 -- the table states that it is off instead of waiting for data.
 local off
@@ -30,11 +30,12 @@ end
 
 function Display(immediate)
     if not model then return end
-    local result = model.Format(samples, SKIN:GetVariable('RAMUseMiB'), SKIN:GetVariable('RAMDecimals'))
+    local result = model.Format(samples, SKIN:GetVariable('RAMUseMiB'), SKIN:GetVariable('RAMDecimals'), used)
     if off then result.state = 'Processes off'
     elseif #result.rows == 0 and os.time() < waitUntil then result.state = 'Waiting for process data...' end
     -- Avoid unchanged meter updates while preserving periodic provider reads.
-    local parts = {result.state}
+    if result.state ~= '' then result.other = nil end
+    local parts = {result.state, result.other or ''}
     for _, row in ipairs(result.rows) do
         parts[#parts+1], parts[#parts+2] = row.name, row.text
     end
@@ -48,6 +49,9 @@ function Display(immediate)
             apply('MeterRAMProcess'..kind..rank, row ~= nil, row and (kind == 'Name' and row.name or row.text) or '', changed)
         end
     end
+    local other = result.other
+    apply('MeterRAMProcessOther', other ~= nil, other and 'Other' or '', changed)
+    apply('MeterRAMProcessOtherValue', other ~= nil, other or '', changed)
     apply('MeterRAMProcessesState', #result.rows == 0, result.state, changed)
     -- The table meters use UpdateDivider=-1, so a changed Text appears only
     -- after an explicit update; force just those meters. Show/Hide applies
@@ -65,6 +69,8 @@ function Update()
         return 0
     end
     samples = {}
+    local total = SKIN:GetMeasure('MeasureRAMUsed')
+    used = total and total:GetValue()
     for rank=1,5 do
         local measure = SKIN:GetMeasure('MeasureRAMProcess'..rank)
         if measure then

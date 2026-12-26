@@ -570,13 +570,15 @@ local function checkProcessController()
     local fakeSkin = {}
     function fakeSkin:GetVariable(name) return variables[name] end
     function fakeSkin:GetMeasure(name)
+        if name == 'MeasureRAMUsed' then return {GetValue=function() return 29000000000 end} end
         local rank = tonumber(name:match('^MeasureRAMProcess(%d)$'))
         check(rank ~= nil, 'Process controller touched an unrelated measure: '..tostring(name))
         return {GetStringValue=function() return rank <= count and names[rank] or '' end,
             GetValue=function() return rank <= count and bytes[rank] or 0 end}
     end
     function fakeSkin:Bang(command, name, key, value)
-        check(command == '!Redraw' or name == 'MeterRAMProcessesState' or tostring(name):match('^MeterRAMProcess[NV]%a+%d$'),
+        check(command == '!Redraw' or name == 'MeterRAMProcessesState' or tostring(name):match('^MeterRAMProcess[NV]%a+%d$')
+            or name == 'MeterRAMProcessOther' or name == 'MeterRAMProcessOtherValue',
             'Process controller targeted an unrelated section: '..tostring(name))
         check(command ~= '!UpdateMeterGroup', 'Process controller must not force the whole table')
         actions[#actions+1] = {command, name, key, value}
@@ -601,25 +603,26 @@ local function checkProcessController()
         return work
     end
     local first = run(env.Update)
-    check(#first.set == 11 and #first.update == 11 and first.show == 11 and first.redraw == 0,
-        'First process table must set, force and show or hide all eleven meters without an extra redraw')
+    check(#first.set == 13 and #first.update == 13 and first.show == 13 and first.redraw == 0,
+        'First process table must set, force and show or hide all thirteen meters without an extra redraw')
     local steady = run(env.Update)
     check(#steady.set == 0 and #steady.update == 0 and steady.show == 0 and steady.redraw == 0, 'An unchanged ranking must do no meter work')
     bytes[3] = 1600000000
     local one = run(env.Update)
-    check(#one.set == 1 and one.set[1] == 'MeterRAMProcessValue3:Text' and #one.update == 1 and one.update[1] == 'MeterRAMProcessValue3'
-        and one.show == 0 and one.redraw == 0, 'One changed value must set and force only its own meter')
+    check(#one.set == 2 and one.set[1] == 'MeterRAMProcessValue3:Text' and one.set[2] == 'MeterRAMProcessOtherValue:Text'
+        and #one.update == 2 and one.update[1] == 'MeterRAMProcessValue3'
+        and one.show == 0 and one.redraw == 0, 'One changed value must set and force only its own meter and Other')
     count = 4
     local dropped = run(env.Update)
-    check(#dropped.set == 2 and #dropped.update == 2 and dropped.show == 2 and dropped.redraw == 0,
-        'A missing fifth rank must hide and clear only its two meters')
+    check(#dropped.set == 3 and #dropped.update == 3 and dropped.show == 2 and dropped.redraw == 0,
+        'A missing fifth rank must hide and clear only its two meters and restate Other')
     variables.RAMUseMiB = '1'
     local units = run(function() env.Display() end)
-    check(#units.set == 4 and #units.update == 4 and units.show == 0 and units.redraw == 1,
-        'A units change must update only the four value meters, then redraw once')
+    check(#units.set == 5 and #units.update == 5 and units.show == 0 and units.redraw == 1,
+        'A units change must update only the four row values and Other, then redraw once')
     count = 0
     local empty = run(env.Update)
-    check(#empty.update == #empty.set and empty.show == 9 and empty.redraw == 0,
+    check(#empty.update == #empty.set and empty.show == 11 and empty.redraw == 0,
         'An empty ranking must hide the rows and show the state without forcing unchanged meters')
 end
 
@@ -977,7 +980,8 @@ local function checkProcesses(checkLayout)
         local origin = number('#Inset#')+(tonumber(SKIN:GetVariable('RAMInfoHeight'))+2*extra)*scale
         local header = meter('MeterRAMProcessesHeader')
         local historyLabel = meter('MeterRAMHistoryLabel')
-        local lastRow = meter('MeterRAMProcessName5')
+        local lastRow = meter('MeterRAMProcessOther')
+        check(math.abs(lastRow:GetY(true)-(origin+208*scale)) <= 1.01, 'Other row did not follow overview height')
         equalOption(header, 'Text', 'Process')
         check(historyLabel:GetY(true) >= lastRow:GetY(true)+lastRow:GetH(), 'Bottom history section overlaps the process table')
         check(math.abs(header:GetY(true)-(origin+96*scale)) <= 1.01, 'Process header did not follow overview height')
@@ -1019,7 +1023,7 @@ local function checkHardware(checkLayout)
         check(item:GetY(true) >= panel:GetY(true) and item:GetY(true)+item:GetH() <= panel:GetY(true)+panel:GetH()+0.01,
             'Wrapped summary leaves its hardware panel')
         check(panel:GetY(true)+panel:GetH() < meter('MeterRAMUsedLabel'):GetY(true), 'Hardware summary overlaps compact memory rows')
-        for _, pair in ipairs({{'UsedLabel',34}, {'PageLabel',66+extra}, {'Bar',math.max(54,57-thickness/2)}, {'PageBar',math.max(86,89-thickness/2)+extra}, {'HistoryLabel',216+2*extra}, {'History',236+2*extra}, {'HistoryFrame',236+2*extra}, {'HistoryUncollected',236+2*extra}}) do
+        for _, pair in ipairs({{'UsedLabel',34}, {'PageLabel',66+extra}, {'Bar',math.max(54,57-thickness/2)}, {'PageBar',math.max(86,89-thickness/2)+extra}, {'HistoryLabel',234+2*extra}, {'History',254+2*extra}, {'HistoryFrame',254+2*extra}, {'HistoryUncollected',254+2*extra}}) do
             local actual = meter('MeterRAM'..pair[1]):GetY(true)
             local expected = number('#Inset#')+(infoHeight+pair[2])*scale
             check(math.abs(actual-expected) <= 1.01, 'Meter did not follow wrapped summary: '..pair[1]..' y='..actual..' expected '..expected)
@@ -1055,7 +1059,7 @@ local function run()
     local gap = 2 * round(tonumber(SKIN:GetVariable('Gutter')) * scale / 2)
     local expectedW = columns * (round(width * scale) + gap)
     local expectedH = math.max(round(tonumber(SKIN:GetVariable('PanelHeight')) * scale),
-        round((242 + tonumber(SKIN:GetVariable('RAMInfoHeight')) + tonumber(SKIN:GetVariable('GraphHeight')) + 2*math.max(0,thickness-6)) * scale)) + gap
+        round((260 + tonumber(SKIN:GetVariable('RAMInfoHeight')) + tonumber(SKIN:GetVariable('GraphHeight')) + 2*math.max(0,thickness-6)) * scale)) + gap
     local inset = gap / 2
     check(SKIN:GetW() == expectedW, 'Native skin width ' .. SKIN:GetW() .. ' expected ' .. expectedW)
     check(SKIN:GetH() == expectedH, 'Native skin height ' .. SKIN:GetH() .. ' expected ' .. expectedH)

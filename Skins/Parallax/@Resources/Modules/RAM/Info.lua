@@ -18,7 +18,7 @@ local function layout()
         local inset = SKIN:ParseFormula(SKIN:ReplaceVariables('#Inset#'))
         local barExtra = math.max(0, (tonumber(SKIN:GetVariable('DataBarThickness')) or 6)-6)
         SKIN:Bang('!MoveMeter', tostring(history:GetX(true)),
-            tostring(inset+(height+236+2*barExtra)*scale), 'MeterRAMHistory')
+            tostring(inset+(height+254+2*barExtra)*scale), 'MeterRAMHistory')
     end
     SKIN:Bang('!Redraw')
 end

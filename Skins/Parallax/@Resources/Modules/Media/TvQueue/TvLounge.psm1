@@ -1065,6 +1065,19 @@ function Read-CastDerItem {
     return [pscustomobject]@{ Tag = $tag; At = $At; Start = $start; End = $start + $length }
 }
 
+function ConvertTo-CastCertificate {
+    # A certificate from untrusted bytes, or $null. Windows would also load a
+    # PFX (importing its keys) or a PKCS#7 bundle from the same call, so only
+    # one DER certificate, exactly the length of the data, is let through.
+    param([byte[]]$Der)
+    try {
+        $outer = Read-CastDerItem $Der 0
+        if ($outer.Tag -ne 0x30 -or $outer.End -ne $Der.Length -or (Read-CastDerItem $Der $outer.Start).Tag -ne 0x30) { return $null }
+        if ([Security.Cryptography.X509Certificates.X509Certificate2]::GetCertContentType($Der) -ne [Security.Cryptography.X509Certificates.X509ContentType]::Cert) { return $null }
+        return [Security.Cryptography.X509Certificates.X509Certificate2]::new($Der)
+    } catch { return $null }
+}
+
 function Test-CastSignedBy {
     # Whether $Issuer's key signed $Certificate (RSA PKCS#1 v1.5).
     param([object]$Certificate, [object]$Issuer)
@@ -1104,7 +1117,11 @@ function Test-CastIssuer {
     foreach ($usage in @($Issuer.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509KeyUsageExtension] })) {
         if (-not ($usage.KeyUsages -band [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign)) { return $false }
     }
-    foreach ($extension in $Issuer.Extensions) { if ($extension.Critical -and $extension.Oid.Value -cnotin @('2.5.29.15', '2.5.29.19', '2.5.29.30')) { return $false } }
+    # Name constraints are not enforced here, so any issuer with them is refused.
+    foreach ($extension in $Issuer.Extensions) {
+        if ($extension.Oid.Value -ceq '2.5.29.30') { return $false }
+        if ($extension.Critical -and $extension.Oid.Value -cnotin @('2.5.29.15', '2.5.29.19')) { return $false }
+    }
     return (Test-CastSignedBy $Certificate $Issuer)
 }
 
@@ -1118,7 +1135,11 @@ function Test-CastChain {
     if ($Leaf.NotBefore -gt $now -or $Leaf.NotAfter -lt $now) { return $false }
     $anchors = @($Roots | ForEach-Object { [Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$_) })
     $spare = [Collections.Generic.List[object]]::new()
-    foreach ($der in $Intermediates) { $spare.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$der)) }
+    foreach ($der in $Intermediates) {
+        $certificate = ConvertTo-CastCertificate ([byte[]]$der)
+        if ($null -eq $certificate) { return $false }
+        $spare.Add($certificate)
+    }
     $current = $Leaf
     for ($below = 0; $below -le 5; $below++) {
         foreach ($anchor in $anchors) { if (Test-CastIssuer $current $anchor $below) { return $true } }
@@ -1155,7 +1176,8 @@ function Test-CastDeviceAuth {
         # HashAlgorithm 1 is SHA-256; absent means SHA-1.
         if ($digest.Count -ne 1 -or $digest[0].Value -ne 1) { return 'digest' }
 
-        $leaf = [Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$device[0].Bytes)
+        $leaf = ConvertTo-CastCertificate ([byte[]]$device[0].Bytes)
+        if ($null -eq $leaf) { return 'certificate' }
         $usage = @($leaf.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509KeyUsageExtension] })
         $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($leaf)
         if ($null -eq $key -or $key.KeySize -lt 2048 -or $usage.Count -ne 1 -or -not ($usage[0].KeyUsages -band [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature) -or -not $leaf.GetNameInfo('SimpleName', $false)) { return 'certificate' }

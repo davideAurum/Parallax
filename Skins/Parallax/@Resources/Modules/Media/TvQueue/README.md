@@ -164,7 +164,9 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
   the worker log names the check (`unverified=signature`, for example).
   The chain is walked from the certificates the device sent, not by Windows'
   chain builder, which would fetch addresses named in an untrusted certificate.
-  Revocation lists and name constraints are not checked. This proves a certified Cast device, not that
+  Only single DER certificates are loaded, and an authority
+  with name constraints is refused because they are not enforced. Revocation
+  lists are not checked. This proves a certified Cast device, not that
   it is your TV. **Never tried against a real device.**
 - **Pinned roots.** `CN=Cast Root CA` (SHA-256 `809af14700b3fe2611ad597eb1584d6354313b64ccdb3390f097fa3e5826d6ca`,
   until 2034) and `CN=Eureka Root CA` (`caf6d1e37b532203e01a76bf07187bb731ccd38801565ab2211a2c0ab7f3bc46`,

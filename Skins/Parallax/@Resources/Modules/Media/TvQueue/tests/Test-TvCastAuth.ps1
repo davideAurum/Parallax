@@ -47,12 +47,17 @@ Assert-Check ((Result -Device $usage -Trust ([object[]]@(,$usage.Root.RawData)))
 $hash = [Security.Cryptography.HashAlgorithmName]::SHA256
 $padding = [Security.Cryptography.RSASignaturePadding]::Pkcs1
 $now = [DateTimeOffset]::UtcNow
-function New-Signed { param([string]$Name, [object]$Issuer, [object]$Key, [bool]$Ca, [string]$Aia = '')
+function New-Signed { param([string]$Name, [object]$Issuer, [object]$Key, [bool]$Ca, [string]$Aia = '', [string]$Limit = '')
     $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=$Name", $Key, $hash, $padding)
     if ($Ca) { $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true)) }
     else {
         $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
         $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
+    }
+    if ($Limit) {
+        # NameConstraints: one permitted DNS name.
+        $value = [byte[]](0x30, 0x0A, 0xA0, 0x08, 0x30, 0x06, 0x82, 0x04, 0x74, 0x65, 0x73, 0x74)
+        $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509Extension]::new('2.5.29.30', $value, ($Limit -ceq 'critical')))
     }
     if ($Aia) {
         # AuthorityInfoAccess: one caIssuers URL.
@@ -79,6 +84,22 @@ Assert-Check ((Result -Device $notCa) -ceq 'chain') 'an intermediate that is not
 $other = New-TvCastTestChain
 $forged = [pscustomobject]@{ Leaf = $deep.Leaf; LeafRsa = $leafKey; Intermediates = [object[]]@(,(New-Signed 'Sample Intermediate' $other.Root $midKey $true).RawData) }
 Assert-Check ((Result -Device $forged) -ceq 'chain') 'an intermediate no pinned root signed is refused'
+
+# Only a plain DER certificate is loaded: a PFX or PKCS#7 bundle is refused
+# before Windows imports it, as the device's own or as an intermediate.
+foreach ($format in @('Pfx', 'Pkcs7')) {
+    $kind = [Security.Cryptography.X509Certificates.X509ContentType]$format
+    $wrapped = [pscustomobject]@{ Leaf = [pscustomobject]@{ RawData = [Security.Cryptography.X509Certificates.X509Certificate2Collection]::new($deep.Leaf).Export($kind) }; LeafRsa = $leafKey; Intermediates = $deep.Intermediates }
+    Assert-Check ((Result -Device $wrapped) -ceq 'certificate') "a $format bundle as the device certificate is refused"
+    $packed = [pscustomobject]@{ Leaf = $deep.Leaf; LeafRsa = $leafKey; Intermediates = [object[]]@(,[Security.Cryptography.X509Certificates.X509Certificate2Collection]::new($mid).Export($kind)) }
+    Assert-Check ((Result -Device $packed) -ceq 'chain') "a $format bundle as an intermediate is refused"
+}
+
+# Name constraints are not enforced here, so an authority carrying them is refused.
+foreach ($limit in @('critical', 'optional')) {
+    $narrow = [pscustomobject]@{ Leaf = $deep.Leaf; LeafRsa = $leafKey; Intermediates = [object[]]@(,(New-Signed 'Sample Intermediate' $chain.Root $midKey $true '' $limit).RawData) }
+    Assert-Check ((Result -Device $narrow) -ceq 'chain') "an intermediate with $limit name constraints is refused"
+}
 
 # An untrusted certificate that names where to fetch its issuer: nothing is fetched.
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)

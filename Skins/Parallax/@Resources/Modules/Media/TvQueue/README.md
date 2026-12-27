@@ -149,7 +149,7 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
 - **The Cast channel** (`Open-CastLink`, TLS on the device's port, normally 8009):
   one long-lived connection per device, a PING after 5 s of silence, PONG to the
   device's PING, receiver status every 20 s, media status every 5 s while
-  following (and whatever the device pushes). Only `CONNECT`, `GET_STATUS`,
+  following (and whatever the device pushes). After the authentication challenge (below), only `CONNECT`, `GET_STATUS`,
   `PING`, `PONG` and `getMdxSessionStatus` can be sent (`Send-CastJson` refuses
   anything else): nothing launches an app, plays, pauses or changes the volume
   over Cast.

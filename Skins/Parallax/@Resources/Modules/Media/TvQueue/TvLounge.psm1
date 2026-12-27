@@ -645,10 +645,11 @@ function Close-TvPoll {
 # ------------------------------------------------------------------ Cast (local network)
 # Casts from Chrome (opt-in). The TV is found on
 # the home network by mDNS and read over the Google Cast v2 channel (TLS, port
-# 8009). Only CONNECT, GET_STATUS, PING, PONG and, to a YouTube app that is
-# already running, getMdxSessionStatus are ever sent: Send-CastJson refuses
-# anything else, so nothing here launches an app, plays, pauses or changes the
-# volume. Play, pause and next go through the Lounge API with the cast key (the
+# 8009). A device first has to prove it is a certified Cast device (the
+# authentication challenge in Open-CastLink). After that only CONNECT,
+# GET_STATUS, PING, PONG and, to a YouTube app that is already running,
+# getMdxSessionStatus are ever sent: Send-CastJson refuses anything else, so
+# nothing here launches an app, plays, pauses or changes the volume. Play, pause and next go through the Lounge API with the cast key (the
 # cast app's screen id and its token), a route obeyed in an early live test.
 # Written for Parallax from protocol facts; the sources listed in README.md
 # beside this file were read for names only. Nothing here runs until the worker
@@ -659,6 +660,43 @@ $script:CastNsHeartbeat = 'urn:x-cast:com.google.cast.tp.heartbeat'
 $script:CastNsReceiver = 'urn:x-cast:com.google.cast.receiver'
 $script:CastNsMedia = 'urn:x-cast:com.google.cast.media'
 $script:CastNsYouTube = 'urn:x-cast:com.google.youtube.mdx'
+$script:CastNsAuth = 'urn:x-cast:com.google.cast.tp.deviceauth'
+# The two roots Google's Cast senders trust (CN=Cast Root CA, CN=Eureka Root CA),
+# public certificates; source and fingerprints in the TvQueue README, Casts.
+$script:CastRoots = @(
+    (
+        'MIIDxTCCAq2gAwIBAgIBAjANBgkqhkiG9w0BAQUFADB1MQswCQYDVQQGEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTEWMBQGA1UE' +
+        'BwwNTW91bnRhaW4gVmlldzETMBEGA1UECgwKR29vZ2xlIEluYzENMAsGA1UECwwEQ2FzdDEVMBMGA1UEAwwMQ2FzdCBSb290IENB' +
+        'MB4XDTE0MDQwMjE3MzQyNloXDTM0MDMyODE3MzQyNlowdTELMAkGA1UEBhMCVVMxEzARBgNVBAgMCkNhbGlmb3JuaWExFjAUBgNV' +
+        'BAcMDU1vdW50YWluIFZpZXcxEzARBgNVBAoMCkdvb2dsZSBJbmMxDTALBgNVBAsMBENhc3QxFTATBgNVBAMMDENhc3QgUm9vdCBD' +
+        'QTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALrZZZ3aOdPBd/bU0K6PWAhoOUqV7XDP/XkIqarl6binLaBnR4qeyc9w' +
+        'swWHaRHscJiXw+bDw+u9xrA9/E/BXjif2s9zMAZbeTfBXoyHR5SaQZIq1pXEcVwnXQixgMaSvRvjQZeh7HWfVZ4+n48cx2VkB9Oz' +
+        'lqEEn5HE3gp7bNnIwHgxoBlCqeiD48788c7CLiRGlQkZysBGsuUButdP87/2aa2ZBPqgBzkO5t9RRwfA5KlcS5TFL7OgMH/nlWuy' +
+        'rzIN8YzVbct7R6cIq8sno03PSlrxBdH4YsUQKnRpquZLlvub2GPkWGbTrYpu/3te+aVWHi2CMVvw4iTmQUofrhMCAwEAAaNgMF4w' +
+        'DwYDVR0TBAgwBgEB/wIBAjAdBgNVHQ4EFgQUfJoefd95VLzXzF7KmYZFeWV0KBkwHwYDVR0jBBgwFoAUfJoefd95VLzXzF7KmYZF' +
+        'eWV0KBkwCwYDVR0PBAQDAgEGMA0GCSqGSIb3DQEBBQUAA4IBAQCA9Fr7PSgZUSDX1PsSl0pl8lg1kncwavHXtlEaf5rNx3sDQq1V' +
+        'agCv8OEGwr1reHXb/kERU0o5u5o6xlk0Lywz47LWXH/deOtxWznag5DFMeI/I+/a6ystd17ew0PSyWtZgsrV7fqhZFvL8Q0aYuGc' +
+        '6KcYcPBfF5b47Ybbrh3gzz5dLu4WbZUrPP2X8wVaJGhNObb45Fi69eAmeFHFW11OCeVsR4t6Wi6JU+bMNlsmPPhyQwKC0ivN8NOj' +
+        '7BM+UtWDPQfcHUNlejMCAaPOt9ZgUTsJwiOKMv6YGWBik4XNNEbb1SMPedp3ACoCbYNYzgN3NeGjIJPCSqKkRhx1LB9N'),
+    (
+        'MIIDwzCCAqugAwIBAgIBATANBgkqhkiG9w0BAQUFADB8MQswCQYDVQQGEwJVUzETMBEGA1UECAwKQ2FsaWZvcm5pYTEWMBQGA1UE' +
+        'BwwNTW91bnRhaW4gVmlldzETMBEGA1UECgwKR29vZ2xlIEluYzESMBAGA1UECwwJR29vZ2xlIFRWMRcwFQYDVQQDDA5FdXJla2Eg' +
+        'Um9vdCBDQTAeFw0xMjEyMTcyMjM5MzNaFw0zMjEyMTIyMjM5MzNaMHwxCzAJBgNVBAYTAlVTMRMwEQYDVQQIDApDYWxpZm9ybmlh' +
+        'MRYwFAYDVQQHDA1Nb3VudGFpbiBWaWV3MRMwEQYDVQQKDApHb29nbGUgSW5jMRIwEAYDVQQLDAlHb29nbGUgVFYxFzAVBgNVBAMM' +
+        'DkV1cmVrYSBSb290IENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuRHQ6hLcMuHfXDNrGXMdnZ7QOXa/pYQJpv1u' +
+        'bencjzZO6YgCvZ/06ET9TPWaAlZqRypjbFhFzHxmJNx5ecMqpLKLoPeitc0Gftu+7AyG8g0kYHSEyikjhALYp+078ewmR1TjsS3m' +
+        'ZA/2csXpmFIXwPzyLCDIQPhHyTKeO5exi/WYJHBjZhnBUugEBT1fjbzYS693mG8feNG2UCdN5OwUaWcfWK+poBEmPJQyB3/X6Wkf' +
+        'rj9PY4qPidbyGXhcIY6xtlfYwOHufW7d8ToKavG6//mDL9y1pCAXYzbvyGIZzFbOsuoxiUt4WMG/AxOZ4BLyiKqblNrddnkXHjTR' +
+        'CsQHRQIDAQABo1AwTjAdBgNVHQ4EFgQURE4qR1jYuUiR9k/OdKkdMpqNjekwHwYDVR0jBBgwFoAURE4qR1jYuUiR9k/OdKkdMpqN' +
+        'jekwDAYDVR0TBAUwAwEB/zANBgkqhkiG9w0BAQUFAAOCAQEAP8gmoG5cBUB5oZipM95odIXurrccM1mwEd6f9E/T61EJfUd+blGF' +
+        '9FTNg5glsbqwV+yT2xLi7FFJepZzm8iWbYWM0+E8+jLiWAx3bYcMNAGqMKl24MDn214b6RAwpOAJSSa5WM1aB+VQdd6aO/ZTfrFT' +
+        'XkUnTxfjCDOyUAq79PwllyneQXUw+nc4qmWKc0/qEXvrfBdgJw68PnZS2IvtGvjrN7sR/a5wFwr+4K0Gsx9pinIEwsAzC9YvY0wz' +
+        'ERS4YjaIxQNlARmj7wC7bw6S/zQcodYx0Fxen5l9x8q9fHIL9Fylfm4EqNKZLFEBFP6iSPB+voQNtNPi8w593ov1Mw==')
+)
+# A genuine device's TLS certificate is short-lived: at most four days ahead.
+$script:CastPeerDays = 4
+# Test-only (Set-CastForTest): extra trust for 127.0.0.1 stand-ins.
+$script:CastTestRoots = $null
 $script:CastYouTubeApp = '233637DE'
 $script:CastService = '_googlecast._tcp.local'
 # The only message types this suite sends to a Cast device.
@@ -677,8 +715,10 @@ function Set-CastForTest {
     # Test-only: discovery returns these devices instead of asking the network,
     # and 127.0.0.1 counts as a device address. Every device must be on
     # 127.0.0.1. Nothing in the shipped skin calls this.
-    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Devices)
+    # -Roots are X509 certificates trusted for 127.0.0.1 only.
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Devices, [object[]]$Roots)
     foreach ($device in $Devices) { if ([string]$device.Address -cne '127.0.0.1') { throw 'Test Cast devices must be on 127.0.0.1.' } }
+    if ($PSBoundParameters.ContainsKey('Roots')) { $script:CastTestRoots = [object[]]@($Roots | ForEach-Object { ,([byte[]]$_.RawData) }) }
     $script:CastTestDevices = [object[]]@($Devices)
     $script:CastAllowLoopback = $true
 }
@@ -878,22 +918,30 @@ function Add-CastVarint { param($Bytes, [long]$Value)
     } while ($Value -gt 0)
 }
 
-function Add-CastText { param($Bytes, [int]$Field, [string]$Text)
-    $utf8 = [byte[]]$script:Utf8.GetBytes($Text)
+function Add-CastBytes { param($Bytes, [int]$Field, [byte[]]$Value)
     Add-CastVarint $Bytes (($Field * 8) + 2)
-    Add-CastVarint $Bytes $utf8.Length
-    $Bytes.AddRange($utf8)
+    Add-CastVarint $Bytes $Value.Length
+    $Bytes.AddRange($Value)
+}
+
+function Add-CastText { param($Bytes, [int]$Field, [string]$Text)
+    Add-CastBytes $Bytes $Field ([byte[]]$script:Utf8.GetBytes($Text))
 }
 
 function ConvertTo-CastMessage {
-    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination, [Parameter(Mandatory)][string]$Namespace, [Parameter(Mandatory)][string]$Payload)
+    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination, [Parameter(Mandatory)][string]$Namespace, [string]$Payload, [byte[]]$Binary)
     $bytes = [Collections.Generic.List[byte]]::new()
     Add-CastVarint $bytes 8; Add-CastVarint $bytes 0
     Add-CastText $bytes 2 $Source
     Add-CastText $bytes 3 $Destination
     Add-CastText $bytes 4 $Namespace
-    Add-CastVarint $bytes 40; Add-CastVarint $bytes 0
-    Add-CastText $bytes 6 $Payload
+    if ($PSBoundParameters.ContainsKey('Binary')) {
+        Add-CastVarint $bytes 40; Add-CastVarint $bytes 1
+        Add-CastBytes $bytes 7 $Binary
+    } else {
+        Add-CastVarint $bytes 40; Add-CastVarint $bytes 0
+        Add-CastText $bytes 6 $Payload
+    }
     return ,$bytes.ToArray()
 }
 
@@ -910,29 +958,46 @@ function Read-CastVarint { param([byte[]]$Data, [ref]$At)
     }
 }
 
-function ConvertFrom-CastMessage {
-    # Source, Destination, Namespace and Payload (text) of one message. Binary
-    # payloads and unknown fields are skipped; a broken message throws.
-    param([Parameter(Mandatory)][byte[]]$Data)
-    $message = [ordered]@{ Source = ''; Destination = ''; Namespace = ''; Payload = '' }
+function Read-CastFields {
+    # The fields of one protobuf message: Field, Value (varints) or Bytes
+    # (length-delimited). Fixed-width fields are skipped; a broken one throws.
+    param([AllowEmptyCollection()][byte[]]$Data = @())
     $at = 0
+    $count = 0
     while ($at -lt $Data.Length) {
+        if (++$count -gt 64) { throw 'Too many Cast fields.' }
         $tag = Read-CastVarint $Data ([ref]$at)
         $field = $tag -shr 3
         $wire = $tag -band 7
-        if ($wire -eq 0) { $null = Read-CastVarint $Data ([ref]$at) }
+        if ($wire -eq 0) { [pscustomobject]@{ Field = $field; Value = (Read-CastVarint $Data ([ref]$at)); Bytes = $null } }
         elseif ($wire -eq 1) { $at += 8 }
         elseif ($wire -eq 5) { $at += 4 }
         elseif ($wire -eq 2) {
             $length = [long](Read-CastVarint $Data ([ref]$at))
             if ($length -lt 0 -or $at + $length -gt $Data.Length) { throw 'Cast field runs past the message.' }
-            if ($field -in 2, 3, 4, 6) {
-                $text = $script:Utf8.GetString($Data, $at, [int]$length)
-                switch ($field) { 2 { $message.Source = $text } 3 { $message.Destination = $text } 4 { $message.Namespace = $text } 6 { $message.Payload = $text } }
-            }
+            $bytes = New-Object byte[] ([int]$length)
+            [Array]::Copy($Data, $at, $bytes, 0, [int]$length)
+            [pscustomobject]@{ Field = $field; Value = $null; Bytes = $bytes }
             $at += [int]$length
         } else { throw 'Unknown Cast wire type.' }
         if ($at -gt $Data.Length) { throw 'Cast field runs past the message.' }
+    }
+}
+
+function ConvertFrom-CastMessage {
+    # Source, Destination, Namespace, Payload (text) and Binary of one message.
+    # Unknown fields are skipped; a broken message throws.
+    param([Parameter(Mandatory)][byte[]]$Data)
+    $message = [ordered]@{ Source = ''; Destination = ''; Namespace = ''; Payload = ''; Binary = [byte[]]@() }
+    foreach ($item in @(Read-CastFields $Data)) {
+        if ($null -eq $item.Bytes) { continue }
+        switch ($item.Field) {
+            2 { $message.Source = $script:Utf8.GetString($item.Bytes) }
+            3 { $message.Destination = $script:Utf8.GetString($item.Bytes) }
+            4 { $message.Namespace = $script:Utf8.GetString($item.Bytes) }
+            6 { $message.Payload = $script:Utf8.GetString($item.Bytes) }
+            7 { $message.Binary = $item.Bytes }
+        }
     }
     return [pscustomobject]$message
 }
@@ -967,15 +1032,201 @@ function Read-CastFrames {
     return ,$frames.ToArray()
 }
 
+# ---------------------------------------------------------- device authentication
+# Cast senders challenge a device before talking to it: the device signs our
+# random nonce together with its TLS certificate, using a key whose certificate
+# chains to a Google Cast root. So the answer can be neither replayed nor
+# relayed from another device. Checked after openscreen's cast_auth_util.cc and
+# boringssl_trust_store.cc, but stricter: the nonce must come back and SHA-1
+# answers are refused. Revocation lists are not checked.
+
+function Get-CastTrustRoots {
+    # The pinned roots (DER). A stand-in on 127.0.0.1 uses the test roots instead.
+    param([Parameter(Mandatory)][string]$Address)
+    if ($script:CastAllowLoopback -and $Address -ceq '127.0.0.1' -and $null -ne $script:CastTestRoots) { return $script:CastTestRoots }
+    foreach ($root in $script:CastRoots) { ,[Convert]::FromBase64String($root) }
+}
+
+function Read-CastDerItem {
+    # One DER item at $At: its tag, where its content starts and where it ends.
+    param([byte[]]$Data, [int]$At)
+    if ($At + 2 -gt $Data.Length) { throw 'DER item runs past the data.' }
+    $tag = [int]$Data[$At]
+    $length = [int]$Data[$At + 1]
+    $start = $At + 2
+    if ($length -ge 128) {
+        $count = $length - 128
+        if ($count -lt 1 -or $count -gt 2 -or $start + $count -gt $Data.Length) { throw 'Unreasonable DER length.' }
+        $length = 0
+        for ($i = 0; $i -lt $count; $i++) { $length = ($length * 256) + [int]$Data[$start + $i] }
+        $start += $count
+    }
+    if ($start + $length -gt $Data.Length) { throw 'DER item runs past the data.' }
+    return [pscustomobject]@{ Tag = $tag; At = $At; Start = $start; End = $start + $length }
+}
+
+function Test-CastSignedBy {
+    # Whether $Issuer's key signed $Certificate (RSA PKCS#1 v1.5).
+    param([object]$Certificate, [object]$Issuer)
+    $hash = switch ($Certificate.SignatureAlgorithm.Value) {
+        '1.2.840.113549.1.1.5' { [Security.Cryptography.HashAlgorithmName]::SHA1 }
+        '1.2.840.113549.1.1.11' { [Security.Cryptography.HashAlgorithmName]::SHA256 }
+        '1.2.840.113549.1.1.12' { [Security.Cryptography.HashAlgorithmName]::SHA384 }
+        '1.2.840.113549.1.1.13' { [Security.Cryptography.HashAlgorithmName]::SHA512 }
+        default { return $false }
+    }
+    $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Issuer)
+    if ($null -eq $key -or $key.KeySize -lt 2048) { return $false }
+    $data = [byte[]]$Certificate.RawData
+    $outer = Read-CastDerItem $data 0
+    $body = Read-CastDerItem $data $outer.Start
+    $algorithm = Read-CastDerItem $data $body.End
+    $signature = Read-CastDerItem $data $algorithm.End
+    if ($signature.Tag -ne 3 -or $signature.End - $signature.Start -lt 2 -or $data[$signature.Start] -ne 0) { return $false }
+    $signed = New-Object byte[] ($body.End - $body.At)
+    [Array]::Copy($data, $body.At, $signed, 0, $signed.Length)
+    $value = New-Object byte[] ($signature.End - $signature.Start - 1)
+    [Array]::Copy($data, $signature.Start + 1, $value, 0, $value.Length)
+    return $key.VerifyData($signed, $value, $hash, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+}
+
+function Test-CastIssuer {
+    # Whether $Issuer may have issued $Certificate, $Below CA certificates down
+    # from it: same name, a current CA allowed to sign certificates, its
+    # signature on it.
+    param([object]$Certificate, [object]$Issuer, [int]$Below)
+    if ([Convert]::ToBase64String($Certificate.IssuerName.RawData) -cne [Convert]::ToBase64String($Issuer.SubjectName.RawData)) { return $false }
+    $now = [DateTime]::Now
+    if ($Issuer.NotBefore -gt $now -or $Issuer.NotAfter -lt $now) { return $false }
+    $limits = @($Issuer.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509BasicConstraintsExtension] })
+    if ($limits.Count -ne 1 -or -not $limits[0].CertificateAuthority) { return $false }
+    if ($limits[0].HasPathLengthConstraint -and $Below -gt $limits[0].PathLengthConstraint) { return $false }
+    foreach ($usage in @($Issuer.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509KeyUsageExtension] })) {
+        if (-not ($usage.KeyUsages -band [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign)) { return $false }
+    }
+    foreach ($extension in $Issuer.Extensions) { if ($extension.Critical -and $extension.Oid.Value -cnotin @('2.5.29.15', '2.5.29.19', '2.5.29.30')) { return $false } }
+    return (Test-CastSignedBy $Certificate $Issuer)
+}
+
+function Test-CastChain {
+    # Whether the device certificate chains, through $Intermediates, to one of
+    # $Roots. Walked here rather than by Windows' chain builder, which fetches
+    # issuer addresses named in an untrusted certificate: only the certificates
+    # in hand are used, and nothing is contacted.
+    param([object]$Leaf, [object[]]$Intermediates, [object[]]$Roots)
+    $now = [DateTime]::Now
+    if ($Leaf.NotBefore -gt $now -or $Leaf.NotAfter -lt $now) { return $false }
+    $anchors = @($Roots | ForEach-Object { [Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$_) })
+    $spare = [Collections.Generic.List[object]]::new()
+    foreach ($der in $Intermediates) { $spare.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$der)) }
+    $current = $Leaf
+    for ($below = 0; $below -le 5; $below++) {
+        foreach ($anchor in $anchors) { if (Test-CastIssuer $current $anchor $below) { return $true } }
+        $next = $null
+        foreach ($candidate in $spare) { if (Test-CastIssuer $current $candidate $below) { $next = $candidate; break } }
+        if ($null -eq $next) { return $false }
+        $null = $spare.Remove($next)
+        $current = $next
+    }
+    return $false
+}
+
+function Test-CastDeviceAuth {
+    # '' when the DeviceAuthMessage in $Reply proves a certified device holds
+    # this TLS connection; otherwise the check that failed, as a fixed word.
+    param([AllowEmptyCollection()][byte[]]$Reply = @(), [Parameter(Mandatory)][byte[]]$Nonce, [Parameter(Mandatory)][byte[]]$Peer, [Parameter(Mandatory)][object[]]$Roots)
+    try {
+        $outer = @(Read-CastFields $Reply)
+        if (@($outer | Where-Object { $_.Field -eq 3 }).Count) { return 'error_reply' }
+        $response = @($outer | Where-Object { $_.Field -eq 2 -and $null -ne $_.Bytes })
+        if ($response.Count -ne 1) { return 'no_response' }
+        $fields = @(Read-CastFields $response[0].Bytes)
+        $signature = @($fields | Where-Object { $_.Field -eq 1 -and $null -ne $_.Bytes })
+        $device = @($fields | Where-Object { $_.Field -eq 2 -and $null -ne $_.Bytes })
+        $intermediates = [object[]]@($fields | Where-Object { $_.Field -eq 3 -and $null -ne $_.Bytes } | ForEach-Object { ,$_.Bytes })
+        $echo = @($fields | Where-Object { $_.Field -eq 5 -and $null -ne $_.Bytes })
+        $digest = @($fields | Where-Object { $_.Field -eq 6 })
+        if ($signature.Count -ne 1 -or $device.Count -ne 1 -or $intermediates.Count -gt 5) { return 'no_response' }
+
+        $tls = [Security.Cryptography.X509Certificates.X509Certificate2]::new($Peer)
+        $now = [DateTime]::UtcNow
+        if ($tls.NotBefore.ToUniversalTime() -gt $now -or $tls.NotAfter.ToUniversalTime() -lt $now -or $tls.NotAfter.ToUniversalTime() -gt $now.AddDays($script:CastPeerDays)) { return 'peer_validity' }
+        if ($echo.Count -ne 1 -or [Convert]::ToBase64String($echo[0].Bytes) -cne [Convert]::ToBase64String($Nonce)) { return 'nonce' }
+        # HashAlgorithm 1 is SHA-256; absent means SHA-1.
+        if ($digest.Count -ne 1 -or $digest[0].Value -ne 1) { return 'digest' }
+
+        $leaf = [Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$device[0].Bytes)
+        $usage = @($leaf.Extensions | Where-Object { $_ -is [Security.Cryptography.X509Certificates.X509KeyUsageExtension] })
+        $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($leaf)
+        if ($null -eq $key -or $key.KeySize -lt 2048 -or $usage.Count -ne 1 -or -not ($usage[0].KeyUsages -band [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature) -or -not $leaf.GetNameInfo('SimpleName', $false)) { return 'certificate' }
+        if (-not (Test-CastChain $leaf $intermediates $Roots)) { return 'chain' }
+
+        $signed = [byte[]](@($Nonce) + @($Peer))
+        if (-not $key.VerifyData($signed, [byte[]]$signature[0].Bytes, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)) { return 'signature' }
+        return ''
+    } catch { return 'broken' }
+}
+
+function Confirm-CastDevice {
+    # Challenges the device on a new TLS stream and waits at most $TimeoutMs.
+    # Throws 'Cast device not verified: <word>'; returns any bytes read past the
+    # answer, which are the start of the next message.
+    param([Parameter(Mandatory)][IO.Stream]$Stream, [Parameter(Mandatory)][byte[]]$Peer, [Parameter(Mandatory)][object[]]$Roots, [int]$TimeoutMs)
+    $nonce = New-Object byte[] 16
+    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $random.GetBytes($nonce) } finally { $random.Dispose() }
+    # DeviceAuthMessage { challenge = { sender_nonce, hash_algorithm = SHA256 } }
+    $challenge = [Collections.Generic.List[byte]]::new()
+    Add-CastBytes $challenge 2 $nonce
+    Add-CastVarint $challenge 24; Add-CastVarint $challenge 1
+    $outer = [Collections.Generic.List[byte]]::new()
+    Add-CastBytes $outer 1 $challenge.ToArray()
+    $frame = ConvertTo-CastFrame (ConvertTo-CastMessage 'sender-0' 'receiver-0' $script:CastNsAuth -Binary $outer.ToArray())
+    $Stream.Write($frame, 0, $frame.Length)
+    $Stream.Flush()
+
+    $buffer = [IO.MemoryStream]::new()
+    $bytes = New-Object byte[] 16384
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        while ($true) {
+            $left = $TimeoutMs - [int]$clock.ElapsedMilliseconds
+            if ($left -le 0) { break }
+            $read = $Stream.ReadAsync($bytes, 0, $bytes.Length)
+            if (-not $read.Wait($left)) { break }
+            $count = $read.Result
+            if ($count -le 0) { break }
+            $buffer.Write($bytes, 0, $count)
+            if ($buffer.Length -gt 2 * $script:CastFrameLimit) { break }
+            $frames = Read-CastFrames $buffer
+            for ($i = 0; $i -lt $frames.Count; $i++) {
+                $message = ConvertFrom-CastMessage $frames[$i]
+                if ($message.Namespace -cne $script:CastNsAuth) { continue }
+                $failed = Test-CastDeviceAuth -Reply $message.Binary -Nonce $nonce -Peer $Peer -Roots $Roots
+                if ($failed) { throw "Cast device not verified: $failed" }
+                # Whatever followed the answer belongs to the channel.
+                $rest = [Collections.Generic.List[byte]]::new()
+                for ($j = $i + 1; $j -lt $frames.Count; $j++) { $rest.AddRange([byte[]](ConvertTo-CastFrame $frames[$j])) }
+                $rest.AddRange([byte[]]$buffer.ToArray())
+                return ,$rest.ToArray()
+            }
+        }
+    } catch {
+        if ($_.Exception.Message -clike 'Cast device not verified:*') { throw }
+        throw 'Cast device not verified: broken'
+    } finally { $buffer.Dispose() }
+    throw 'Cast device not verified: no_reply'
+}
+
 # ---------------------------------------------------------- Cast channel
 
 function Open-CastLink {
-    # TLS to one Cast device and a CONNECT to its platform. Cast devices show a
-    # self-signed certificate that no Windows root vouches for, so this one
-    # stream accepts the device's certificate unchecked. That is scoped to this
-    # SslStream only (never ServicePointManager), so HTTPS to YouTube keeps its
-    # full checks. The channel is encrypted, but the device is not authenticated:
-    # see the TvQueue README, Casts.
+    # TLS to one Cast device, the device-authentication challenge, then a CONNECT
+    # to its platform. Cast devices show a self-signed certificate that no
+    # Windows root vouches for, so the TLS handshake accepts it; Confirm-CastDevice
+    # then proves a certified device holds that certificate, before anything else
+    # is sent or believed. The acceptance is scoped to this SslStream only (never
+    # ServicePointManager), so HTTPS to YouTube keeps its full checks.
     param([Parameter(Mandatory)][string]$Address, [ValidateRange(1, 65535)][int]$Port = 8009, [ValidateRange(200, 10000)][int]$TimeoutMs = 3000)
     if (-not (Test-CastAddress $Address)) { throw 'Not a private network address.' }
     $tcp = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
@@ -991,11 +1242,13 @@ function Open-CastLink {
         $accept = [Net.Security.RemoteCertificateValidationCallback] { param($sender, $certificate, $chain, $errors) return ($null -ne $certificate) }
         $ssl = [Net.Security.SslStream]::new($network, $false, $accept)
         $ssl.AuthenticateAsClient($Address, $null, [Security.Authentication.SslProtocols]::Tls12, $false)
+        $rest = [byte[]](Confirm-CastDevice $ssl $ssl.RemoteCertificate.GetRawCertData() ([object[]]@(Get-CastTrustRoots $Address)) $TimeoutMs)
         $now = Get-TvUnixMs
         $link = [pscustomobject]@{
             Tcp = $tcp; Stream = $ssl; Read = $null; Bytes = (New-Object byte[] 16384); Buffer = [IO.MemoryStream]::new()
             Address = $Address; Port = $Port; OpenedAt = $now; LastSentMs = 0L; LastHeardMs = $now; NextId = 1
         }
+        if ($rest.Length) { $link.Buffer.Write($rest, 0, $rest.Length) }
         Send-CastJson $link 'receiver-0' $script:CastNsConnection @{ type = 'CONNECT' }
         return $link
     } catch {
@@ -1172,4 +1425,5 @@ Export-ModuleMember -Function Get-TvUnixMs, Set-TvEndpointForTest, Test-TvVideoI
     Invoke-TvHttp, Open-TvPoll, Step-TvPoll, Close-TvPoll,
     Set-CastForTest, Test-CastAddress, New-CastMdnsQuery, Read-CastMdnsRecords, Get-CastDevicesFromRecords, Start-CastDiscovery, Step-CastDiscovery, Stop-CastDiscovery,
     ConvertTo-CastMessage, ConvertFrom-CastMessage, ConvertTo-CastFrame, Read-CastFrames, Open-CastLink, Send-CastJson, Step-CastLink, Close-CastLink,
-    Get-CastApps, Select-CastYouTube, New-CastPicture, Merge-CastMediaStatus, Get-CastScreenId
+    Get-CastApps, Select-CastYouTube, New-CastPicture, Merge-CastMediaStatus, Get-CastScreenId,
+    Add-CastVarint, Read-CastFields, Get-CastTrustRoots, Test-CastDeviceAuth

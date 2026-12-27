@@ -99,7 +99,7 @@ Assert-Check ((Get-CastScreenId @{ type = 'mdxSessionStatus'; data = @{ screenId
 # ------------------------------------------------------------ the channel, against a stand-in device
 $stand = Start-TvCastStandIn
 try {
-    Set-CastForTest @($stand.Device)
+    Set-CastForTest @($stand.Device) -Roots @($stand.Root)
     Assert-Check (Throws { Set-CastForTest @([pscustomobject]@{ Address = '192.168.1.2' }) }) 'test devices must be on 127.0.0.1'
     Set-CastForTest @($stand.Device)
     $null = $stand.State.Apps.Add((New-TvCastYouTubeApp))

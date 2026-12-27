@@ -153,14 +153,25 @@ the TV. Off by default: nothing below runs, is sent or is stored before that.
   `PING`, `PONG` and `getMdxSessionStatus` can be sent (`Send-CastJson` refuses
   anything else): nothing launches an app, plays, pauses or changes the volume
   over Cast.
-- **Certificate risk.** Cast devices present a self-signed certificate. The
-  worker accepts the device's certificate for that one `SslStream` only (never
+- **Device authentication.** Cast devices present a self-signed certificate, so
+  the TLS handshake accepts it for that one `SslStream` only (never
   `ServicePointManager`, so every HTTPS request to YouTube keeps its full checks).
-  The channel is encrypted but the device is not authenticated: another device
-  on the home network that answers mDNS as a Cast device could read the few
-  messages above and report a false status or screen id. It would get no
-  credential (none is ever sent to a device); at worst the card shows its false
-  status and play/pause/next go to the screen it named.
+  Before anything else is sent, `Confirm-CastDevice` challenges the device on
+  `urn:x-cast:com.google.cast.tp.deviceauth`: it must sign our random nonce and
+  that TLS certificate with a key whose certificate chains to a pinned Google
+  Cast root. The TLS certificate must be valid now and for at most four more
+  days. SHA-1 answers, a missing nonce or any other failure close the channel;
+  the worker log names the check (`unverified=signature`, for example).
+  The chain is walked from the certificates the device sent, not by Windows'
+  chain builder, which would fetch addresses named in an untrusted certificate.
+  Only single DER certificates are loaded, and an authority
+  with name constraints is refused because they are not enforced. Revocation
+  lists are not checked. This proves a certified Cast device, not that
+  it is your TV. **Never tried against a real device.**
+- **Pinned roots.** `CN=Cast Root CA` (SHA-256 `809af14700b3fe2611ad597eb1584d6354313b64ccdb3390f097fa3e5826d6ca`,
+  until 2034) and `CN=Eureka Root CA` (`caf6d1e37b532203e01a76bf07187bb731ccd38801565ab2211a2c0ab7f3bc46`,
+  until 2032): the two roots openscreen's sender trusts. The bytes were read from
+  the Google-signed `chrome.dll` of Chrome 159.0.8154.113.
 - **The cast key.** Once per cast session the worker asks the running YouTube cast
   app for its screen id (`getMdxSessionStatus`). The same screen as the TV-code
   pairing means the TV's own app (state `tv_app`), left to the TV session. A new
@@ -247,6 +258,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvWorker.ps
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvLua.ps1      # drawer, Connections TV controller, resume; needs an installed Rainmeter, runs its own isolated instance
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvUpgrade.ps1  # restart after an update
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastCore.ps1 # cast core against a TLS stand-in device
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastAuth.ps1 # device authentication
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastWorker.ps1 # following a cast
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Test-TvCastLua.ps1  # reader cast rule, Connections' Casts row; isolated Rainmeter
 ```
@@ -299,6 +311,7 @@ parameter, field and message names); no code was copied.
 | [pyytlounge](https://github.com/FabioGNR/pyytlounge) (`wrapper.py`, `events.py`, `models.py`) | GPL-3.0 | Pairing, bind, long poll, framing, commands, event fields, state numbers |
 | [casttube](https://github.com/ur1katz/casttube) | MIT | Token request, bind, `setPlaylist` fields |
 | [yt-cast-receiver](https://github.com/patrickkfkan/yt-cast-receiver) (`Message.ts`, `Playlist.ts`) | MIT per its README; GitHub detects no license file | What a screen sends and reads |
+| [openscreen](https://chromium.googlesource.com/openscreen) (`cast_auth_util.cc`, `cast_cert_validator.cc`, `boringssl_trust_store.cc`, `message_util.cc`) | BSD-3-Clause; read for facts, no code copied | Device authentication: messages, what is signed, chain checks, root names |
 | [pychromecast](https://github.com/home-assistant-libs/pychromecast) (`controllers/youtube.py`) | MIT | `getMdxSessionStatus`, `mdxSessionStatus`, where `screenId` sits |
 | [node-castv2](https://github.com/thibauts/node-castv2) README | MIT | Cast framing, `CastMessage` fields |
 | [Cast media messages](https://developers.google.com/cast/docs/media/messages) | Google developer documentation | `GET_STATUS`, media status |

@@ -522,7 +522,8 @@ function Step-TvCast {
             } catch {
                 $entry.Link = $null
                 $entry.Failures++
-                Write-TvWorkerLog $Worker ('cast channel: failed, tries=' + $entry.Failures)
+                $why = if ($_.Exception.Message -cmatch 'not verified: ([a-z_]+)') { ' unverified=' + $Matches[1] } else { '' }
+                Write-TvWorkerLog $Worker ('cast channel: failed, tries=' + $entry.Failures + $why)
                 if ($entry.Failures -ge 3) {
                     $null = $cast.Devices.Remove($entry)
                     $cast.DiscoverFailures = [Math]::Min($cast.DiscoverFailures + 1, 50)

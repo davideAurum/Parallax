@@ -388,7 +388,7 @@ function New-TvCastKey {
 function Save-TvCastKey {
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][object]$Key)
     if ($Key.ScreenId.Length -lt 1 -or $Key.ScreenId.Length -gt 512 -or $Key.LoungeToken.Length -gt 4096) { throw 'Invalid cast key.' }
-    $record = [ordered]@{ v = 1; pairedAt = [long]$Key.PairedAt; deviceId = [string]$Key.DeviceId; screenId = [string]$Key.ScreenId; loungeToken = [string]$Key.LoungeToken }
+    $record = [ordered]@{ v = 2; pairedAt = [long]$Key.PairedAt; deviceId = [string]$Key.DeviceId; screenId = [string]$Key.ScreenId; loungeToken = [string]$Key.LoungeToken }
     Add-Type -AssemblyName System.Web.Extensions
     $plain = $script:Utf8.GetBytes([Web.Script.Serialization.JavaScriptSerializer]::new().Serialize($record))
     try { $sealed = [Security.Cryptography.ProtectedData]::Protect($plain, $script:CastEntropy, [Security.Cryptography.DataProtectionScope]::CurrentUser) }
@@ -409,7 +409,7 @@ function Read-TvCastKey {
         $parser = [Web.Script.Serialization.JavaScriptSerializer]::new()
         $parser.RecursionLimit = 4
         $record = $parser.DeserializeObject($json)
-        if ($record -isnot [Collections.IDictionary] -or $record['v'] -ne 1) { return $null }
+        if ($record -isnot [Collections.IDictionary] -or $record['v'] -ne 2) { return $null }
         foreach ($key in @('deviceId', 'screenId', 'loungeToken')) { if ($record[$key] -isnot [string]) { return $null } }
         if ($record['screenId'].Length -lt 1 -or $record['screenId'].Length -gt 512 -or $record['loungeToken'].Length -gt 4096) { return $null }
         $device = [Guid]::Empty

@@ -43,7 +43,7 @@ $cast = Start-TvCastStandIn
 $cast2 = $null
 try {
     Set-TvEndpointForTest -LoungeBase $lounge.LoungeBase -TitleBase $lounge.TitleBase
-    Set-CastForTest @($cast.Device)
+    Set-CastForTest @($cast.Device) -Roots @($cast.Root)
     $null = New-Item -ItemType Directory -Path $runRoot
 
     # ---------------------------------------------------------- off by default
@@ -207,6 +207,21 @@ try {
     Assert-Check ((Snap $root)['source'] -cne 'cast') 'the same screen as the TV pairing is the TV''s own app: left to the TV session'
     Close-TvPoll $worker.Poll
     Reset-TvCast $worker
+
+    # ---------------------------------------------------------- an unverified device
+    $root = Initialize-TvPrivateDirectory (Fresh-Root)
+    $cast.State.AuthMode = 'otherpeer'; $cast.State.Seen.Clear(); $challenges = $cast.State.Challenges
+    $cast.State.CastScreen = 'CAST-SCREEN-IMPOSTOR'
+    Set-CastForTest @($cast.Device)
+    $worker = New-TvWorker $root $null $true
+    Invoke-As 'CastOn' $root
+    Step-Until $worker { $cast.State.Challenges -gt $challenges } -What 'a challenge'
+    for ($i = 0; $i -lt 20; $i++) { Step-TvWorker $worker 20 }
+    Assert-Check ($cast.State.Seen.Count -eq 0) 'a device that fails verification is sent nothing after the challenge'
+    Assert-Check ($null -eq (Read-TvCastKey $root) -and (Snap $root)['source'] -cne 'cast') 'and no key is stored or cast shown from it'
+    Assert-Check ([bool](@($worker.Cast.Devices | Where-Object { $null -ne $_.Link }).Count -eq 0)) 'and no channel to it is kept'
+    Reset-TvCast $worker
+    $cast.State.AuthMode = 'good'
     Assert-Check ($cast.State.Errors.Count -eq 0 -and $cast2.State.Errors.Count -eq 0 -and $lounge.State.Errors.Count -eq 0) ('the stand-ins saw no errors: ' + (@($cast.State.Errors) + @($cast2.State.Errors) + @($lounge.State.Errors) -join '; '))
 } finally {
     Stop-TvStandIn $lounge

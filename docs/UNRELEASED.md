@@ -2,13 +2,20 @@
 
 Where things stand between releases: what is on `main` but not yet in a published package, and what is still open. Update this file when work lands. When a release ships, move its "On main" entries into that release's notes and clear them here. Stage goals live in [ROADMAP.md](ROADMAP.md); this file is the short list.
 
-**Latest release:** [0.1.0-alpha.20](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.20) (2026-12-26): Memory Meter's **Other** row, which shows used RAM outside the five listed programs; the panel is 18 logical px taller. Tagged at `f1de2b2`. Package SHA-256 `cfbe8c022c7c35e443763039ace7198f28ca15709409099a4b6f8091396121e0`, 1,517,536 bytes (314 entries).
+**Latest release:** [0.1.0-alpha.21](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.21) (2026-12-26): Cast device authentication for casts followed on the TV. Tagged at `e7c8a9f`. Package SHA-256 `f54f1b60e0cf1bdddfa669de93843ed12beb6eb7e97926ac8dd821f85490e30a`, 1,524,258 bytes (314 entries).
+
+- **Checked:** on the tagged files, static validation; on the files one documentation-only commit earlier, the nine TV queue and cast suites and the packaging and repaint-rule tests; against alpha.20 the only content differences are the four TV queue files, the version and the install header; the published feed and asset hashes match.
+- **Earlier, before the last parsing fix:** 24 of 26 Media suites passed. `Test-ProviderLease` and `Test-SourceProvider` failed the same way on alpha.20 and were not investigated.
+- **Not run:** a real TV, a clean install, an upgrade over alpha.20, `Test-ParallaxUpgrade` and Skin Installer.
+- **Cast authentication, open:** revocation is not checked; the two pinned roots were read from Chrome and not compared with openscreen's published files.
+
+**Release before it:** [0.1.0-alpha.20](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.20) (2026-12-26): Memory Meter's **Other** row, which shows used RAM outside the five listed programs; the panel is 18 logical px taller. Tagged at `f1de2b2`. Package SHA-256 `cfbe8c022c7c35e443763039ace7198f28ca15709409099a4b6f8091396121e0`, 1,517,536 bytes (314 entries).
 
 - **Checked:** on the tagged files, static validation, the RAM source checks (102,637 assertions) and the 20 native RAM cases, the settings geometry and idle contract tests, and the packaging and repaint-rule tests (the native and Python tests ran one commit earlier, before the version bump); the package structure was verified; against alpha.19 the only content differences are the Memory Meter files, first placement and the version; the published feed and asset hashes match.
 - **Not run:** a clean install, an upgrade over alpha.19, `Test-ParallaxUpgrade`, Skin Installer, and the other suites.
 - **Unverified:** the Other row on an installed skin.
 
-**Release before it:** [0.1.0-alpha.19](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.19) (2026-12-25): Network Meter's one-shape layout with two columns, optional public IP, provider and ping, and a speed test row. Tagged at `288f75a`. Package SHA-256 `45be09356a23ed216a874948fa94824555c3e66a8b93c76aa47d5c8f06979c8c`, 1,517,182 bytes (314 entries).
+**Earlier:** [0.1.0-alpha.19](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.19) (2026-12-25): Network Meter's one-shape layout with two columns, optional public IP, provider and ping, and a speed test row. Tagged at `288f75a`. Package SHA-256 `45be09356a23ed216a874948fa94824555c3e66a8b93c76aa47d5c8f06979c8c`, 1,517,182 bytes (314 entries).
 
 - **Checked:** the full tests passed on `67adce2`, one version-only commit before the tag; the package structure was verified; the published feed and asset hashes match.
 - **Not run:** a clean install, an upgrade over alpha.18, `Test-ParallaxUpgrade` and Skin Installer.

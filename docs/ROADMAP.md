@@ -35,7 +35,7 @@ Goal: an installed copy upgrades itself through the Welcome panel without losing
 - [ ] Verify the offered-state layout (Install and Notes visible), the Notes link, and a declined Skin Installer (cancel leaves the old version intact).
 - [ ] Withdraw a release: mark alpha.2's predecessor Latest again, then confirm the check stops offering alpha.2.
 
-Re-scoped 2026-10-28 (see Stage 2): the retired `Parallax\IO\IO.ini` upgrade gate moved to Stage 4, and the portable-Rainmeter updater test moved to the institutional-PC check in Stage 2 (or Stage 4 if that machine can't be used). The settings-preservation and cancel checks above are the first item before beta.1.
+Re-scoped 2026-10-28 (see Stage 2): the retired `Parallax\IO\IO.ini` upgrade gate moved to Stage 4, and the portable-Rainmeter updater test moved to the institutional-PC check in Stage 2 (or Stage 4 if that machine can't be used). The settings-preservation and cancel checks above are the first item before beta.1; they were done on 2026-10-28 (Stage 2, **Upgrades keep settings**). The boxes above stay unchecked because they also cover steps that item did not.
 
 **Progress 2026-10-19 (no item complete yet).** alpha.3 to alpha.6 were published, all marked Latest. The maintainer's own install went alpha.2 → alpha.4 → alpha.5 → alpha.6 through real Skin Installer runs, and the last one ran start to finish from the Welcome panel (Check for updates, Install, confirm). Each new version loaded. Settings preservation was not checked value by value, so the second item stays open. Three upgrade bugs turned up and were fixed:
 
@@ -59,6 +59,7 @@ Goal: a build a stranger can install and upgrade safely, with honest notes on wh
   - **Install.** Every `User\*.inc` was the candidate's file with each old value carried over, every probe survived byte for byte (including the empty one), a key only the candidate had arrived with its default, and every other shipped file matched the candidate.
   - **Restore.** Reinstalling the published alpha.13 dropped the test-only key, the probes survived a second install, and the original settings were copied back byte for byte. Afterwards the 275 shipped files matched the alpha.13 release stage, and Welcome was closed as before.
   - **Not covered:** an upgrade between two different versions, since both packages were 0.1.0-alpha.13; the real check-for-updates path through `UpdateInstall.ps1` (Skin Installer was opened through Explorer); and settings files saved as UTF-16.
+  - **Since then (2026-11-28):** alpha.18 was installed over alpha.17 through Skin Installer and every settings key kept its value ([UNRELEASED.md](UNRELEASED.md)). Files and settings were compared, not the panels.
 - [ ] **First run as a stranger.** A second, standard (non-admin) Windows account on the desktop, optionally with a non-ASCII name: install Rainmeter fresh, double-click the `.rmskin` and go through Welcome with no WebNowPlaying extension, HWiNFO or Spotify. This also covers the non-admin and non-ASCII-path environment checks that RAM, GPU and Media note as unverified. *Done when* every utility loads, every missing provider shows an honest state, the log has only documented errors, and getting from download to "all loaded" takes under two minutes without the docs.
 - [ ] **Display check.** One desktop monitor temporarily at 1080p and 100% scaling: Welcome, Global Settings and every utility at the default scale, plus drag snapping. *Done when* screenshots at that setting look right.
 - [ ] **Laptop and institutional PC.**
@@ -98,7 +99,7 @@ Not blocking beta.1: the stale `Test-SettingsRefresh.ps1` fixture ([UNRELEASED.m
 | Machine | GPU | Threads | Scaling | Result |
 | --- | --- | --- | --- | --- |
 | Maintainer desktop | NVIDIA | 12 | 4K at 150% (Rainmeter DPI-unaware) | Reference; daily use |
-| Maintainer laptop | — | — | — | Not yet run |
+| Maintainer laptop | — | — | — | First-run check not run; some checks have been ([UNRELEASED.md](UNRELEASED.md)) |
 | Institutional PC (no admin, portable) | — | — | — | Not yet run |
 
 ### Stage 3: Beta (`0.2.0-beta.N`)
@@ -141,7 +142,7 @@ Semantic versioning from here on: `1.0.x` for fixes, `1.x.0` for features, and `
 - RAM Meter: an obvious warning when memory is close to limiting the computer (raised 2026-11-28). Part of the frozen warning thresholds above; brief for a separate session in [handoffs/ram-pressure-warning.md](handoffs/ram-pressure-warning.md).
 - YouTube in Media, the parts not built (shelved 2026-11-28, [note](goals/youtube-playback.md)): Playlists with a Google sign-in, and up next for YouTube playing on this PC (browser extension and local helper). Still to try live: the direct TV connection for casts and the casting messages.
 - A separate VPN module, off by default (raised 2026-12-24). Not part of the Network meter, and to be discussed before any design; brief for a separate session in [handoffs/vpn-module.md](handoffs/vpn-module.md).
-- Multiple disks in Disk Meter; RAM cache and compressed-memory details; optional per-process network attribution, if the overhead justifies it.
+- RAM cache and compressed-memory details; optional per-process network attribution, if the overhead justifies it.
 
 ## Feature history
 

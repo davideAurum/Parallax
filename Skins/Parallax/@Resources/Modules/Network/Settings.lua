@@ -236,6 +236,18 @@ function OpenLog()
     SKIN:Bang('"notepad.exe" "' .. path .. '"')
     return true
 end
+-- Where Ookla publishes the command-line tool the meter's own test needs.
+local CLI_PAGE = 'https://www.speedtest.net/apps/cli'
+function GetSpeedtestCli()
+    SKIN:Bang('["' .. CLI_PAGE .. '"]')
+    return true
+end
+-- The meter owns the browser test and its peak readings.
+function WebTest()
+    SKIN:Bang('!ActivateConfig', configs.Network, 'Network.ini')
+    SKIN:Bang('!CommandMeasure', 'MeasureNetworkController', 'SpeedWeb()', configs.Network)
+    return true
+end
 function CycleWiFiIndex() return AdjustNumber('NetworkWiFiInterface', 1) end
 function AdjustNumber(key, direction)
     local rule = numberRules[key]

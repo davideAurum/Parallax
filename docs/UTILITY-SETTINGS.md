@@ -19,16 +19,16 @@ Rainmeter is not DPI aware, so Windows scaling divides the screen first: a 1920 
 | Media settings | 850 | 934, queue expanded | **Not fixed.** 34 px over as shipped since the Spectrum position row added 28 (heights computed; lost rows not re-measured since). Before it, with the queue expanded, Open queue, Player setup and Help | **Not fixed.** The queue's Start, Stop and Restart, the Connections link, Open queue, Player setup and Help; with the queue expanded, Source detection's Start and Stop too |
 | Chronometer settings | 544 | 760, timers shown | Fits | Fits as shipped; scrolls with the timers |
 | GPU settings | 712 | 712 | Fits | Scrolls |
-| Network settings | 662 | 662 | Fits | Fits |
+| Network settings | 734 | 734 | Fits | Scrolls |
 | Disk settings | 502 with one drive row, 558 on this laptop | 28 more for each row | Fits to 12 rows | Fits to 7 rows |
 | Audio settings | 408 | 408 | Fits | Fits |
 | Memory settings | 404 | 404 | Fits | Fits |
 | Welcome | 408 | 408 | Fits | Fits |
 | Connections | 584 | 584 | Fits | Fits |
 
-Thread colors grows with the processor: 224 px at 8 threads; it passes 672 px above 40 threads and 816 px above 50. A larger suite scale multiplies all of these, and the panels without a scroll are then too tall sooner: Network settings is 993 px at 150%.
+Thread colors grows with the processor: 224 px at 8 threads; it passes 672 px above 40 threads and 816 px above 50. A larger suite scale multiplies all of these, and the panels without a scroll are then too tall sooner.
 
-`@Resources/PanelScroll.inc` and `Scripts/PanelScroll.lua` (2026-11-25) fit a panel to the screen it is on. Global Settings and the CPU, Chronometer and GPU settings use them.
+`@Resources/PanelScroll.inc` and `Scripts/PanelScroll.lua` (2026-11-25) fit a panel to the screen it is on. Global Settings and the CPU, Chronometer, GPU and Network settings use them.
 
 - **A work area tall enough:** the panel keeps its designed height, wherever it stands, and looks as before. The container below only re-composites the rows; against the previous commit the largest difference is one level in 255.
 - **Too short:** the window ends at the work area's bottom edge, so it is shorter the lower its top stands; the title row (and the note lines, or Global Settings' Layout line and Connections) stays, and the rest scrolls. The wheel moves two rows. Two arrows left of the close button move a screenful less one row, for a touch screen or a mouse without a wheel; each is muted at its end. A thin bar in the right padding shows the position, and a divider marks where scrolled rows end.
@@ -56,7 +56,9 @@ Thread colors grows with the processor: 224 px at 8 threads; it passes 672 px ab
 
 ### Checks, 2026-11-25
 
-`tools/tests/Test-PanelScroll.ps1` loads the four panels, in their tallest state, in an isolated Rainmeter and replaces only the work-area height that `PanelScroll.lua` reads. On the Surface laptop (Rainmeter 4.5.28.3936) it passed 9,849 checks at work areas of 816, 672 and 4000 px, each at 75%, 100% and 150% suite scale:
+`tools/tests/Test-PanelScroll.ps1` loads these panels, in their tallest state, in an isolated Rainmeter and replaces only the work-area height that `PanelScroll.lua` reads. On the Surface laptop (Rainmeter 4.5.28.3936) it passed 9,849 checks at work areas of 816, 672 and 4000 px, each at 75%, 100% and 150% suite scale:
+
+The Surface figure predates Network settings. With it added (2027-01-02, desktop PC), the Network sweep passed 1,797 checks once. Several earlier runs that night failed on one of the checks that move the window, a different case each time; the same cases passed when run alone, and the cause is not known. The GPU sweep, run as a control, passed its one run.
 
 - The window is the designed height, or the work area's where that is shorter.
 - Every clickable control (83 in Global Settings, 63 in CPU settings, 69 in Chronometer and 51 in GPU settings, arrows included) lies whole inside the visible part at some stop of the wheel, and again of the arrows, and every line of text does at some stop of the wheel.

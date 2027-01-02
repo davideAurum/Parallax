@@ -285,7 +285,7 @@ function Suite.run(Core, fixtures)
             truth(measureNames[name], 'unknown controller measure: ' .. name)
             if name == 'MeasureNetworkSpeedRun' then
                 return {GetStringValue = function() return mock.output end,
-                    GetValue = function() return mock.code end}
+                    GetValue = function() return mock.read end}
             end
             if mock.missing[name] then return nil end
             local key = assert(names[name:match('^MeasureNetwork(.+)$')], name)
@@ -590,8 +590,12 @@ function Suite.run(Core, fixtures)
         local mock = controller()
         local env = mock.environment
         local base = env.SKIN.Bang
-        mock.opened, mock.commands, mock.warnings = {}, {}, 0
+        mock.opened, mock.commands, mock.warnings, mock.activated = {}, {}, 0, {}
         function env.SKIN:Bang(bang, ...)
+            if bang == '!ActivateConfig' then
+                local config, file = ...
+                mock.activated[#mock.activated + 1] = config .. ' ' .. file; return
+            end
             if bang == '!Log' then mock.warnings = mock.warnings + 1; return end
             if bang:sub(1, 1) == '[' then mock.opened[#mock.opened + 1] = bang; return end
             if bang == '!CommandMeasure' then
@@ -600,6 +604,8 @@ function Suite.run(Core, fixtures)
                 mock.commands[#mock.commands + 1] = measure == 'MeasureNetworkSpeedRun' and command or measure
                 return
             end
+            -- As in Rainmeter: with UpdateDivider=-1 a script reads the value of the last update.
+            if bang == '!UpdateMeasure' and ... == 'MeasureNetworkSpeedRun' then mock.read = mock.code end
             if bang == '!UpdateMeter' or bang == '!UpdateMeasure' or bang == '!Redraw' then return end
             return base(self, bang, ...)
         end
@@ -641,16 +647,47 @@ function Suite.run(Core, fixtures)
         equal(mock:shown(), 'Speed test; Click to run')
         equal(#mock.opened, 0)
     end)
-    test('without the CLI a click falls back to the browser and records peaks', function()
+    test('the speed icon shows play, or stop while a test runs, and fills on hover', function()
+        local mock = clicker()
+        local function shape(option) return mock.latest['MeterNetworkSpeedIcon:' .. option] or '' end
+        contains(shape('Shape2'), 'Path Play')
+        local rest = shape('Shape')
+        mock.environment.SpeedHover(1)
+        truth(shape('Shape') ~= rest, 'hover did not change the icon')
+        mock.environment.SpeedHover(0)
+        equal(shape('Shape'), rest)
+        mock.environment.SpeedClick()
+        contains(shape('Shape2'), 'Path Stop')
+        mock:finish(CLI_RESULT)
+        contains(shape('Shape2'), 'Path Play')
+    end)
+    test('without the CLI the row says so and opens nothing by itself', function()
         local mock = clicker()
         mock.environment.SpeedClick()
         mock:finish('', 103)
+        equal(#mock.opened, 0, 'a browser opened without an explanation')
+        equal(mock:shown(), 'CLI missing; Open setup')
+        mock:tick()
+        equal(mock:shown(), 'CLI missing; Open setup')
+    end)
+    test('the next click opens Network settings, not the browser or the CLI', function()
+        local mock = clicker()
+        mock.environment.SpeedClick(); mock:finish('', 103)
+        mock.environment.SpeedClick()
+        equal(mock.activated[1], 'Parallax\\Network\\Settings Settings.ini')
+        equal(#mock.opened, 0); equal(#mock.commands, 1)
+        equal(mock:shown(), 'CLI missing; Open setup')
+    end)
+    test('the web test from settings opens the site and records peaks', function()
+        local mock = clicker()
+        mock.environment.SpeedClick(); mock:finish('', 103)
+        mock.environment.SpeedWeb()
         equal(#mock.opened, 1)
         equal(mock.opened[1], '["https://www.speedtest.net/"]')
         equal(mock:shown(), 'Testing; --')
-        mock.environment.SpeedClick()
-        equal(#mock.opened, 1, 'a click while Testing opened the site')
-        equal(#mock.commands, 1, 'a click while Testing started the CLI')
+        mock.environment.SpeedWeb()
+        equal(#mock.opened, 2, 'asking again did not reopen the site')
+        equal(mock:shown(), 'Testing; --', 'asking again ended the recording')
     end)
     test('a failed or silent CLI run says so, and the next click opens the browser', function()
         -- The last is the usage text an unknown option prints; it names the terms flags.
@@ -782,7 +819,7 @@ function Suite.run(Core, fixtures)
             assert(not data:lower():find('http', 1, true), file .. ' holds a web address')
             assert(not data:lower():find('speedtest', 1, true), file .. ' names the test site')
         end
-        assert(calls == 3, 'SpeedClick occurs ' .. calls .. ' times, expected 3')
+        assert(calls == 4, 'SpeedClick occurs ' .. calls .. ' times, expected 4')
         local meters = sectionBodies(fixtures.moduleRoot .. '\\Meters.inc')
         for _, name in ipairs({'MeterNetworkSpeedHit', 'MeterNetworkSpeedLabel', 'MeterNetworkSpeedValue'}) do
             contains(meters[name], 'Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)')

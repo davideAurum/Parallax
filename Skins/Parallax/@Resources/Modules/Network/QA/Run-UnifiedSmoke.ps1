@@ -103,7 +103,7 @@ try {
         foreach ($caption in @('280.7 kbit/s','1023.9 Gbit/s','1023.9 GB/s')) { Add-Glyph ('MeterNetwork'+$direction+'Rate') $caption $false }
     }
     foreach ($caption in @('Speed test','Testing','Peak seen','Test failed','999 ms')) { Add-Glyph 'MeterNetworkSpeedLabel' $caption }
-    foreach ($caption in @('Click to run','Ookla CLI','Click for web','Accept terms','--')) { Add-Glyph 'MeterNetworkSpeedValue' $caption }
+    foreach ($caption in @('Click to run','Ookla CLI','Click for web','Accept terms','CLI missing','Open setup','--')) { Add-Glyph 'MeterNetworkSpeedValue' $caption }
     # A pair of peaks may clip (ClipString) at the largest typography in the narrowest column.
     foreach ($caption in @('312 / 41.2 Mbit/s','1.20 / 0.95 Gbit/s')) { Add-Glyph 'MeterNetworkSpeedValue' $caption ($Typography -eq 'default') }
     foreach ($caption in @('100%','0%','--')) { Add-Glyph 'MeterConnectionHeaderSignal' $caption }

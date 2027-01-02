@@ -159,6 +159,7 @@ end
 function M.speedText(speed, units)
     if speed.state == 'idle' then return 'Speed test', 'Click to run' end
     if speed.state == 'running' then return 'Testing', 'Ookla CLI' end
+    if speed.state == 'missing' then return 'CLI missing', 'Open setup' end
     if speed.state == 'failed' then return 'Test failed', 'Click for web' end
     if speed.state == 'terms' then return 'Speed test', 'Accept terms' end
     if speed.state == 'result' then

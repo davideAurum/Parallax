@@ -114,11 +114,27 @@ UpdateDivider=-1
 MouseActionCursor=1
 LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]
 
+[MeterNetworkSpeedIcon]
+Meter=Shape
+Group=ParallaxIdleFreeze
+X=#ContentX#
+Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)
+W=(16*#Scale#)
+H=(18*#Scale#)
+Play=(6*#Scale#),(5.5*#Scale#) | LineTo (11.5*#Scale#),(9*#Scale#) | LineTo (6*#Scale#),(12.5*#Scale#) | ClosePath 1
+Stop=(5.5*#Scale#),(6.5*#Scale#) | LineTo (10.5*#Scale#),(6.5*#Scale#) | LineTo (10.5*#Scale#),(11.5*#Scale#) | LineTo (5.5*#Scale#),(11.5*#Scale#) | ClosePath 1
+Shape=Ellipse (8*#Scale#),(9*#Scale#),(7*#Scale#) | Fill Color 0,0,0,1 | StrokeWidth (1*#Scale#) | Stroke Color #AccentColor#
+Shape2=Path Play | Fill Color #AccentColor# | StrokeWidth 0
+MouseActionCursor=1
+MouseOverAction=[!CommandMeasure MeasureNetworkController "SpeedHover(1)"]
+MouseLeaveAction=[!CommandMeasure MeasureNetworkController "SpeedHover(0)"]
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]
+
 [MeterNetworkSpeedLabel]
 Meter=String
 Group=ParallaxIdleFreeze
 MeterStyle=StyleLabel
-X=#ContentX#
+X=(#ContentX#+19*#Scale#)
 Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)
 W=(66*#Scale#)
 H=(18*#Scale#)
@@ -133,7 +149,7 @@ Group=ParallaxIdleFreeze
 MeterStyle=StyleLabel
 X=(#ContentX#+#ContentWidth#)
 Y=(#NetworkLower#+48*#Scale#+#DataBarThicknessPx#)
-W=(#ContentWidth#-66*#Scale#)
+W=(#ContentWidth#-85*#Scale#)
 H=(18*#Scale#)
 StringAlign=Right
 FontColor=#TextColor#

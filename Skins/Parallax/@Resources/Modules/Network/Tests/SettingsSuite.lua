@@ -36,7 +36,7 @@ function Suite.run(Core, fixtures)
     end
     local function controller(data, variables)
         local mock = {data=data or initial, calls={}, latest={}, reads=0, missing=false, failWrite=false, output='',
-            variables={['@']=root, Columns='2', PanelHeight='654', NetworkUnits='wrong-local-value',
+            variables={['@']=root, Columns='2', PanelHeight='726', NetworkUnits='wrong-local-value',
                 TextColor='123,124,125', WarningColor='200,180,20'}}
         for key, value in pairs(variables or {}) do mock.variables[key] = value end
         local skin = {}
@@ -74,9 +74,14 @@ function Suite.run(Core, fixtures)
             elseif bang == '!ActivateConfig' then
                 truth(args[1] == 'Parallax\\Network' and args[2] == 'Network.ini', 'unexpected navigation')
             elseif bang == '!UpdateMeasure' then equal(#args, 1); equal(args[1], 'MeasureNetworkSettingsInput')
+            elseif bang == '!CommandMeasure' and args[1] == 'MeasureNetworkController' then
+                equal(#args, 3); equal(args[2], 'SpeedWeb()'); equal(args[3], 'Parallax\\Network')
+                mock.webTest = true
             elseif bang == '!CommandMeasure' then equal(#args, 2); equal(args[1], 'MeasureNetworkSettingsInput'); equal(args[2], 'Run')
             elseif bang == '!UpdateMeter' then equal(#args, 1); equal(args[1], '*')
             elseif bang == '!Redraw' or bang == '!DeactivateConfig' then equal(#args, 0)
+            elseif bang == '["https://www.speedtest.net/apps/cli"]' then
+                equal(#args, 0); mock.download = true
             elseif bang:sub(1, 13) == '"notepad.exe"' then
                 equal(#args, 0)
                 if bang:find('speedtests', 1, true) then mock.launched = bang
@@ -120,7 +125,7 @@ function Suite.run(Core, fixtures)
     test('initial render reads saved monitor values instead of settings geometry', function()
         local mock = controller(); equal(mock.reads, 0); mock.env.Update()
         equal(mock:text('Width'), '1'); equal(mock:text('Height'), '275.50'); equal(mock:text('Units'), 'bits')
-        equal(mock.variables.Columns, '2'); equal(mock.variables.PanelHeight, '654')
+        equal(mock.variables.Columns, '2'); equal(mock.variables.PanelHeight, '726')
         equal(mock:count('!WriteKeyValue'), 0); equal(mock:count('!Refresh'), 0); equal(mock:count('!ActivateConfig'), 0)
     end)
     test('custom selector and heights remain exact and unchanged on render', function()
@@ -221,6 +226,21 @@ function Suite.run(Core, fixtures)
         equal(mock.launched,'"notepad.exe" "C:\\Settings\\Parallax-speedtests.csv"')
         equal(mock:count('!WriteKeyValue'),0)
     end)
+    test('the setup buttons open only the CLI page and ask the meter for a web test', function()
+        local mock=controller(); truth(mock.env.GetSpeedtestCli())
+        equal(mock.download,true); equal(mock:count('!WriteKeyValue'),0)
+        mock=controller(); truth(mock.env.WebTest())
+        equal(mock.webTest,true); equal(mock:count('!WriteKeyValue'),0)
+    end)
+    test('the settings rows scroll on a short screen; title and close stay', function()
+        local count=0
+        for name, body in (meterSource:gsub('\r','')..'\n['):gmatch('%[(MeterNetworkSettings%w+)%]\n(.-)%f[%[]') do
+            count=count+1
+            local stays = name=='MeterNetworkSettingsTitle' or name=='MeterNetworkSettingsClose'
+            equal(body:find('\nContainer=MeterScrollBody\n',1,true)~=nil, not stays, name)
+        end
+        truth(count>60, 'meter sections not read: '..count)
+    end)
     test('every part of the new controls calls its own controller function', function()
         local function actionOf(name)
             local section = assert(('\n' .. meterSource:gsub('\r', '') .. '\n['):match('\n%[MeterNetworkSettings' .. name .. '%]\n(.-)\n%['), name)
@@ -234,6 +254,7 @@ function Suite.run(Core, fixtures)
             calls('SpeedLog' .. part, 'ToggleSpeedLog()')
         end
         calls('SpeedLogOpen', 'OpenLog()')
+        calls('SpeedSetupGet', 'GetSpeedtestCli()'); calls('SpeedSetupWeb', 'WebTest()')
         for _, part in ipairs({'Label','Frame','Value'}) do calls('Ping' .. part, "BeginNumberInput('NetworkPingSeconds')") end
         calls('PingDecrease', "AdjustNumber('NetworkPingSeconds',-1)")
         calls('PingIncrease', "AdjustNumber('NetworkPingSeconds',1)")

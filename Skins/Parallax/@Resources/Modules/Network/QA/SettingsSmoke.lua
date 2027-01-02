@@ -73,7 +73,7 @@ end
 local function layout()
     local scale, cw = variable('Scale'),variable('ColumnWidth')
     assert(scale == SELF:GetNumberOption('ExpectedScale') and cw == SELF:GetNumberOption('ExpectedColumnWidth'), 'Fixture dimensions differ')
-    assert(variable('Columns') == 2 and variable('PanelHeight') == 654, 'Independent settings geometry changed')
+    assert(variable('Columns') == 2 and variable('PanelHeight') == 726, 'Independent settings geometry changed')
     assert(variable('BorderThickness') == 4 and variable('DividerThickness') == 4
         and variable('TableHeaderBorderThickness') == 0 and variable('DataBarThickness') == 12, 'Surface fixture changed')
     local maximum=SELF:GetOption('Typography')=='maximum'
@@ -147,7 +147,7 @@ local function layout()
         end
     end
     local following={Traffic='AdapterRow',Lookup='LookupsRow',WiFi='WiFiEnabledRow',Actions='OpenNetwork',SpeedLog='SpeedLogRow'}
-    for id,y in pairs({Traffic=74,Lookup=215,WiFi=328,SpeedLog=463,Actions=519}) do
+    for id,y in pairs({Traffic=74,Lookup=215,WiFi=328,SpeedLog=463,Actions=591}) do
         local section,rule=meter(prefix..id..'Section'),meter(prefix..id..'Rule')
         assert(section:GetOption('FontColor')==SKIN:GetVariable('AccentColor'),id..' section must use Accent 1')
         assert(math.abs(option(section,'FontSize')-variable('HeaderFontSize')*scale)<0.001,
@@ -172,7 +172,7 @@ local function layout()
     end
     local rows={'AdapterRow','UnitsRow','WidthRow','HeightRow','LookupSection','LookupsRow','PingRow',
         'LookupHint','WiFiSection','WiFiEnabledRow','WiFiIndexRow','LevelIconRow',
-        'WiFiHint','SpeedLogSection','SpeedLogRow','ActionsSection','OpenNetwork','OpenFile','Status','Independence'}
+        'WiFiHint','SpeedLogSection','SpeedLogRow','SpeedSetupHint','SpeedSetupSteps','SpeedSetupGet','ActionsSection','OpenNetwork','OpenFile','Status','Independence'}
     if SELF:GetNumberOption('DefaultsFixture')==1 then
         assert(meter(prefix..'LookupsValue'):GetOption('Text')=='Off' and meter(prefix..'PingValue'):GetOption('Text')=='30'
             and meter(prefix..'LevelIconValue'):GetOption('Text')=='On', 'A file without the newer keys must show their defaults')
@@ -181,7 +181,7 @@ local function layout()
         local a,b=meter(prefix..rows[index]),meter(prefix..rows[index+1])
         assert(a:GetY(false)+a:GetH()<=b:GetY(false),rows[index]..' overlaps '..rows[index+1])
     end
-    for _,pair in ipairs({{'OpenNetwork','SpeedLogOpen'},{'OpenFile','ApplyFile'}}) do
+    for _,pair in ipairs({{'SpeedSetupGet','SpeedSetupWeb'},{'OpenNetwork','SpeedLogOpen'},{'OpenFile','ApplyFile'}}) do
         local a,b=meter(prefix..pair[1]),meter(prefix..pair[2])
         assert(a:GetX(false)+a:GetW()<=b:GetX(false),pair[1]..' overlaps '..pair[2])
         assert(a:GetY(false)==b:GetY(false) and a:GetH()==b:GetH(),'Action row baseline differs')

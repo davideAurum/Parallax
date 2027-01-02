@@ -8,7 +8,7 @@ function Update()
     if path == '' then return 0 end
     local boundsName, bounds
     for _, name in ipairs({'MeterBounds','MeterIOBounds','MeterRAMSettingsBounds',
-        'MeterIOSettingsBounds','MeterVisualizerSettingsBounds','MeterNetworkSettingsBounds',
+        'MeterIOSettingsBounds','MeterVisualizerSettingsBounds',
         'MeterGPUSettingsBounds','MeterMediaSettingsBounds'}) do
         bounds = SKIN:GetMeter(name)
         if bounds then boundsName = name; break end

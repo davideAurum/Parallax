@@ -108,6 +108,7 @@ try {
         }
         Copy-Item -LiteralPath (Join-Path $resourcesRoot 'Fonts') -Destination (Join-Path $caseRoot '@Resources\Fonts') -Recurse
         Copy-Item -LiteralPath (Join-Path $resourcesRoot 'Scripts\SettingsInput.ps1') -Destination (Join-Path $caseRoot '@Resources\Scripts\SettingsInput.ps1')
+        foreach ($scroll in @('PanelScroll.inc','Scripts\PanelScroll.lua')) { Copy-Item -LiteralPath (Join-Path $resourcesRoot $scroll) -Destination (Join-Path $caseRoot ('@Resources\'+$scroll)) }
         # Explicit production-only allowlist: never copy QA, tests or runtime data.
         foreach ($file in @('Core.lua','Settings.lua','SettingsMeters.inc')) {
             Copy-Item -LiteralPath (Join-Path $moduleRoot $file) -Destination (Join-Path $caseRoot ('@Resources\Modules\Network\'+$file))

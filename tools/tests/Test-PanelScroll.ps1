@@ -29,7 +29,7 @@ It saves a capture at every page of each panel. No pointer, keyboard or focus of
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Settings', 'CPU', 'Chronometer', 'GPU')][string[]]$Panels = @('Settings', 'CPU', 'Chronometer', 'GPU'),
+    [ValidateSet('Settings', 'CPU', 'Chronometer', 'GPU', 'Network')][string[]]$Panels = @('Settings', 'CPU', 'Chronometer', 'GPU', 'Network'),
     [ValidateRange(300, 5000)][int[]]$WorkArea = @(816, 672, 4000),
     [ValidateSet('0.75', '1', '1.25', '1.5', '2')][string[]]$Scales = @('0.75', '1', '1.5'),
     [ValidateSet(180, 200, 220, 240, 280, 320)][int]$ColumnWidth = 220,
@@ -102,6 +102,7 @@ $sources = @{
     Settings = @{ Config = 'Parallax\Settings'; Edit = "[!CommandMeasure MeasureSettings BeginEdit('Scale')]"; Files = @('Settings\Settings.ini', '@Resources\PanelScroll.inc') }
     CPU = @{ Config = 'Parallax\CPU\Settings'; Edit = "[!CommandMeasure MeasureCPUSettings BeginNumberInput('CPUDecimals')]"; Files = @('CPU\Settings\Settings.ini', '@Resources\PanelScroll.inc', '@Resources\UtilitySettingsNote.inc', '@Resources\Modules\CPU\SettingsMeters.inc') }
     Chronometer = @{ Config = 'Parallax\Chronometer\Settings'; Edit = "[!CommandMeasure MeasureChronometerSettings BeginNumberInput('Columns')]"; Files = @('Chronometer\Settings\Settings.ini', '@Resources\PanelScroll.inc', '@Resources\UtilitySettingsNote.inc') }
+    Network = @{ Config = 'Parallax\Network\Settings'; Edit = '[!CommandMeasure MeasureNetworkSettings "BeginNumberInput(''Columns'')"]'; Files = @('Network\Settings\Settings.ini', '@Resources\PanelScroll.inc', '@Resources\UtilitySettingsNote.inc', '@Resources\Modules\Network\SettingsMeters.inc') }
     GPU = @{ Config = 'Parallax\GPU\Settings'; Edit = '[!CommandMeasure MeasureGPUSettings BeginColumnsEdit()]'; Files = @('GPU\Settings\Settings.ini', '@Resources\PanelScroll.inc', '@Resources\UtilitySettingsNote.inc', '@Resources\Modules\GPU\SettingsMeters.inc') }
 }
 $script:checks = 0

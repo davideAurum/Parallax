@@ -2,7 +2,9 @@
 
 Where things stand between releases: what is on `main` but not yet in a published package, and what is still open. Update this file when work lands. When a release ships, move its "On main" entries into that release's notes and clear them here. Stage goals live in [ROADMAP.md](ROADMAP.md); this file is the short list.
 
-**On `main`:** nothing yet.
+**On `main`:**
+
+- **Network Meter speed test:** a play button on the row, filled on hover. Without Ookla's CLI the row reads **CLI missing** instead of opening the browser, and Network Settings offers the download page or a web test. Network Settings now scrolls on a short screen. Also fixes alpha.22 reading a missing CLI as **Test failed**. Open: a hand click and hover on an installed skin, and the setup flow on a PC without the CLI.
 
 **Latest release:** [0.1.0-alpha.22](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.22) (2027-01-02): Network Meter runs Ookla's Speedtest CLI from the speed test row, if installed, with an Off-by-default CSV log of results. Tagged at `94cdd18`. Package SHA-256 `bfde14757143224803771c78582319dc3ade606eeaf50cbbe4259f46c2291eff`, 1,512,871 bytes (314 entries).
 

@@ -1,8 +1,9 @@
 -- Native Rainmeter owns telemetry. This script formats values and bounded history.
 -- No polling processes or remote requests. The only file written is the opt-in
 -- speed test history. The one outward
--- action is SpeedClick: it runs Ookla's Speedtest CLI once, hidden, when one is on
--- PATH, and otherwise hands a fixed address to the default browser.
+-- actions: a click runs Ookla's Speedtest CLI once, hidden, when one is on PATH; a
+-- missing CLI is said in the row; a fixed address goes to the default browser after a
+-- failed run or when asked from Network settings.
 local Core, model, options, speed
 local SPEED_SITE = 'https://www.speedtest.net/'
 local SPEED_RUN = 'MeasureNetworkSpeedRun'
@@ -41,7 +42,29 @@ function Initialize()
     model, options, speed = Core.new(), {}, Core.newSpeed()
 end
 
+-- The row's icon: play, or stop while a click would end a test; filled when hovered.
+local hover = false
+local function renderIcon()
+    local scale = tonumber(setting('Scale', '1')) or 1
+    local accent = setting('AccentColor', '203,97,41')
+    local glyph = (speed.state == 'running' or speed.state == 'testing') and 'Stop' or 'Play'
+    SKIN:Bang('!SetOption', 'MeterNetworkSpeedIcon', 'Shape', string.format(
+        'Ellipse %.2f,%.2f,%.2f | Fill Color %s | StrokeWidth %.2f | Stroke Color %s',
+        8 * scale, 9 * scale, 7 * scale, hover and accent or '0,0,0,1', scale, accent))
+    SKIN:Bang('!SetOption', 'MeterNetworkSpeedIcon', 'Shape2', string.format(
+        'Path %s | Fill Color %s | StrokeWidth 0', glyph,
+        hover and setting('GraphBackgroundColor', '0,0,0') or accent))
+end
+
+function SpeedHover(over)
+    hover = over == true or over == 1
+    renderIcon()
+    SKIN:Bang('!UpdateMeter', 'MeterNetworkSpeedIcon')
+    SKIN:Bang('!Redraw')
+end
+
 local function renderSpeed()
+    renderIcon()
     local label, content = Core.speedText(speed, setting('NetworkUnits', 'bits'):lower())
     text('SpeedLabel', label)
     text('SpeedValue', content)
@@ -81,7 +104,7 @@ end
 -- Draws the row at once instead of waiting for the next tick.
 local function showSpeed()
     renderSpeed()
-    for _, name in ipairs({'SpeedLabel', 'SpeedValue'}) do SKIN:Bang('!UpdateMeter', 'MeterNetwork' .. name) end
+    for _, name in ipairs({'SpeedIcon', 'SpeedLabel', 'SpeedValue'}) do SKIN:Bang('!UpdateMeter', 'MeterNetwork' .. name) end
     SKIN:Bang('!Redraw')
 end
 
@@ -99,7 +122,17 @@ local function browse()
 end
 
 -- The row's click.
+-- Network settings' "Test on web": open the site, and record peaks unless already doing so.
+function SpeedWeb()
+    if speed.state == 'running' then return end
+    if speed.state == 'testing' then SKIN:Bang('["' .. SPEED_SITE .. '"]'); return end
+    browse()
+end
+
 function SpeedClick()
+    if speed.state == 'missing' then
+        return SKIN:Bang('!ActivateConfig', 'Parallax\\Network\\Settings', 'Settings.ini')
+    end
     if speed.state == 'testing' or speed.state == 'failed' then return browse() end
     if speed.state == 'running' then
         speed = Core.newSpeed()
@@ -137,14 +170,14 @@ function SpeedFinished()
     if speed.state ~= 'running' then return end
     local run = SKIN:GetMeasure(SPEED_RUN)
     local output = run:GetStringValue()
+    SKIN:Bang('!UpdateMeasure', SPEED_RUN) -- UpdateDivider=-1: the value is stale until then
     local result = Core.parseSpeed(output)
     if result then
         speed = { state = 'result', identity = model.identity, ping = result.ping,
             peakIn = result.inbound, peakOut = result.outbound }
         record(result)
     elseif run:GetValue() == NOT_LAUNCHED then
-        speed = Core.newSpeed()
-        return browse()
+        speed = { state = 'missing' }
     elseif Core.needsTerms(output) then
         speed = { state = 'terms' }
     else

@@ -23,6 +23,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "Close()"]
 
 [MeterNetworkSettingsAdapterRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+101*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -33,6 +34,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenFile()"]
 
 [MeterNetworkSettingsAdapterLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+103*#Scale#)
 X=#ContentX#
@@ -44,6 +46,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenFile()"]
 
 [MeterNetworkSettingsAdapterValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
 Y=(#Inset#+101*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -57,6 +60,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenFile()"]
 
 [MeterNetworkSettingsUnitsRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+129*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -67,6 +71,7 @@ Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #Grap
 
 [MeterNetworkSettingsUnitsLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+131*#Scale#)
 X=#ContentX#
@@ -78,6 +83,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleUnits()"]
 
 [MeterNetworkSettingsUnitsDecrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+159*#Scale#)
 Y=(#Inset#+130*#Scale#)
@@ -86,6 +92,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "CycleUnits(-1)"]
 
 [MeterNetworkSettingsUnitsFrame]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#)
 Y=(#Inset#+129*#Scale#)
@@ -96,6 +103,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleUnits()"]
 
 [MeterNetworkSettingsUnitsValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
 Y=(#Inset#+130*#Scale#)
@@ -106,6 +114,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleUnits()"]
 
 [MeterNetworkSettingsUnitsIncrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#-9*#Scale#)
 Y=(#Inset#+130*#Scale#)
@@ -114,6 +123,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "CycleUnits(1)"]
 
 [MeterNetworkSettingsWidthRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+157*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -124,6 +134,7 @@ Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #Grap
 
 [MeterNetworkSettingsWidthLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+159*#Scale#)
 X=#ContentX#
@@ -135,6 +146,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Col
 
 [MeterNetworkSettingsWidthDecrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+159*#Scale#)
 Y=(#Inset#+158*#Scale#)
@@ -143,6 +155,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('Columns
 
 [MeterNetworkSettingsWidthFrame]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#)
 Y=(#Inset#+157*#Scale#)
@@ -153,6 +166,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Col
 
 [MeterNetworkSettingsWidthValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
 Y=(#Inset#+158*#Scale#)
@@ -163,6 +177,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Col
 
 [MeterNetworkSettingsWidthIncrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#-9*#Scale#)
 Y=(#Inset#+158*#Scale#)
@@ -171,6 +186,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('Columns
 
 [MeterNetworkSettingsHeightRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+185*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -181,6 +197,7 @@ Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #Grap
 
 [MeterNetworkSettingsHeightLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+187*#Scale#)
 X=#ContentX#
@@ -192,6 +209,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Pan
 
 [MeterNetworkSettingsHeightDecrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+159*#Scale#)
 Y=(#Inset#+186*#Scale#)
@@ -200,6 +218,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('PanelHe
 
 [MeterNetworkSettingsHeightFrame]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#)
 Y=(#Inset#+185*#Scale#)
@@ -210,6 +229,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Pan
 
 [MeterNetworkSettingsHeightValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
 Y=(#Inset#+186*#Scale#)
@@ -220,6 +240,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Pan
 
 [MeterNetworkSettingsHeightIncrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#-9*#Scale#)
 Y=(#Inset#+186*#Scale#)
@@ -228,6 +249,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('PanelHe
 
 [MeterNetworkSettingsLookupsRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+242*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -238,6 +260,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleOutsideLookups(
 
 [MeterNetworkSettingsLookupsLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+244*#Scale#)
 X=#ContentX#
@@ -249,6 +272,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleOutsideLookups(
 
 [MeterNetworkSettingsLookupsValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
 Y=(#Inset#+242*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -262,6 +286,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleOutsideLookups(
 
 [MeterNetworkSettingsPingRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+270*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -272,6 +297,7 @@ Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #Grap
 
 [MeterNetworkSettingsPingLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+272*#Scale#)
 X=#ContentX#
@@ -283,6 +309,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Net
 
 [MeterNetworkSettingsPingDecrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+159*#Scale#)
 Y=(#Inset#+271*#Scale#)
@@ -291,6 +318,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('Network
 
 [MeterNetworkSettingsPingFrame]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#)
 Y=(#Inset#+270*#Scale#)
@@ -301,6 +329,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Net
 
 [MeterNetworkSettingsPingValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
 Y=(#Inset#+271*#Scale#)
@@ -311,6 +340,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Net
 
 [MeterNetworkSettingsPingIncrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#-9*#Scale#)
 Y=(#Inset#+271*#Scale#)
@@ -319,6 +349,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('Network
 
 [MeterNetworkSettingsWiFiEnabledRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+355*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -329,6 +360,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFi()"]
 
 [MeterNetworkSettingsWiFiEnabledLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+357*#Scale#)
 X=#ContentX#
@@ -340,6 +372,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFi()"]
 
 [MeterNetworkSettingsWiFiEnabledValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
 Y=(#Inset#+355*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -353,6 +386,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFi()"]
 
 [MeterNetworkSettingsWiFiIndexRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+383*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -363,6 +397,7 @@ Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #Grap
 
 [MeterNetworkSettingsWiFiIndexLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+385*#Scale#)
 X=#ContentX#
@@ -374,6 +409,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Net
 
 [MeterNetworkSettingsWiFiIndexDecrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+159*#Scale#)
 Y=(#Inset#+384*#Scale#)
@@ -382,6 +418,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('Network
 
 [MeterNetworkSettingsWiFiIndexFrame]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperFrame | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#)
 Y=(#Inset#+383*#Scale#)
@@ -392,6 +429,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Net
 
 [MeterNetworkSettingsWiFiIndexValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperValue | StyleNetworkSettingsUI
 X=(#ContentX#+172*#Scale#+(#ContentWidth#-194*#Scale#)/2)
 Y=(#Inset#+384*#Scale#)
@@ -402,6 +440,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "BeginNumberInput('Net
 
 [MeterNetworkSettingsWiFiIndexIncrease]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleSettingsStepperButton | StyleNetworkSettingsUI
 X=(#ContentX#+#ContentWidth#-9*#Scale#)
 Y=(#Inset#+384*#Scale#)
@@ -410,6 +449,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "AdjustNumber('Network
 
 [MeterNetworkSettingsLevelIconRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+411*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -420,6 +460,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFiLevelIcon()
 
 [MeterNetworkSettingsLevelIconLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+413*#Scale#)
 X=#ContentX#
@@ -431,6 +472,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFiLevelIcon()
 
 [MeterNetworkSettingsLevelIconValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
 Y=(#Inset#+411*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -444,50 +486,59 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleWiFiLevelIcon()
 
 [MeterNetworkSettingsTrafficSection]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
 Y=(#Inset#+74*#Scale#)
 Text=Traffic display
 
 [MeterNetworkSettingsTrafficRule]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+95*#Scale#)
 
 [MeterNetworkSettingsLookupSection]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
 Y=(#Inset#+215*#Scale#)
 Text=Outside lookups
 
 [MeterNetworkSettingsLookupRule]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+236*#Scale#)
 
 [MeterNetworkSettingsWiFiSection]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
 Y=(#Inset#+328*#Scale#)
 Text=Wi-Fi source
 
 [MeterNetworkSettingsWiFiRule]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+349*#Scale#)
 
 [MeterNetworkSettingsSpeedLogSection]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
 Y=(#Inset#+463*#Scale#)
 Text=Speed test
 
 [MeterNetworkSettingsSpeedLogRule]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+484*#Scale#)
 
 [MeterNetworkSettingsSpeedLogRow]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
 Y=(#Inset#+490*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -498,6 +549,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleSpeedLog()"]
 
 [MeterNetworkSettingsSpeedLogLabel]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
 Y=(#Inset#+492*#Scale#)
 X=#ContentX#
@@ -509,6 +561,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleSpeedLog()"]
 
 [MeterNetworkSettingsSpeedLogValue]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
 Y=(#Inset#+490*#Scale#)
 X=(#ContentX#+150*#Scale#)
@@ -520,19 +573,70 @@ SolidColor=0,0,0,0
 Text=...
 LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleSpeedLog()"]
 
+[MeterNetworkSettingsSpeedSetupHint]
+Meter=String
+Container=MeterScrollBody
+MeterStyle=StyleLabel | StyleNetworkSettingsUI
+X=#ContentX#
+Y=(#Inset#+516*#Scale#)
+W=#ContentWidth#
+H=(18*#Scale#)
+Text=The meter's own test needs Ookla's CLI.
+
+[MeterNetworkSettingsSpeedSetupSteps]
+Meter=String
+Container=MeterScrollBody
+MeterStyle=StyleLabel | StyleNetworkSettingsUI
+X=#ContentX#
+Y=(#Inset#+534*#Scale#)
+W=#ContentWidth#
+H=(18*#Scale#)
+Text=Run speedtest once, then restart Rainmeter.
+
+[MeterNetworkSettingsSpeedSetupGet]
+Meter=String
+Container=MeterScrollBody
+MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
+X=(#ContentX#+(#ContentWidth#-4*#Scale#)/4)
+Y=(#Inset#+568*#Scale#)
+W=((#ContentWidth#-4*#Scale#)/2)
+H=(24*#Scale#)
+Padding=0,0,0,0
+StringAlign=CenterCenter
+SolidColor=#GraphBackgroundColor#
+Text=Get Speedtest CLI
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "GetSpeedtestCli()"]
+
+[MeterNetworkSettingsSpeedSetupWeb]
+Meter=String
+Container=MeterScrollBody
+MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
+X=(#ContentX#+((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
+Y=(#Inset#+568*#Scale#)
+W=((#ContentWidth#-4*#Scale#)/2)
+H=(24*#Scale#)
+Padding=0,0,0,0
+StringAlign=CenterCenter
+SolidColor=#GraphBackgroundColor#
+Text=Test on web
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "WebTest()"]
+
 [MeterNetworkSettingsActionsSection]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
-Y=(#Inset#+519*#Scale#)
+Y=(#Inset#+591*#Scale#)
 Text=Open and apply
 
 [MeterNetworkSettingsActionsRule]
 Meter=Shape
+Container=MeterScrollBody
 MeterStyle=StyleRule | StyleNetworkSettingsUI
-Y=(#Inset#+540*#Scale#)
+Y=(#Inset#+612*#Scale#)
 
 [MeterNetworkSettingsLookupHint]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
 Y=(#Inset#+298*#Scale#)
@@ -542,6 +646,7 @@ Text=On asks ipwho.is and pings 1.1.1.1.
 
 [MeterNetworkSettingsWiFiHint]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
 Y=(#Inset#+439*#Scale#)
@@ -551,27 +656,30 @@ Text=WLAN index is not the adapter: check the SSID.
 
 [MeterNetworkSettingsStatus]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+612*#Scale#)
+Y=(#Inset#+684*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
 Text=Changes save immediately. File edits need Apply.
 
 [MeterNetworkSettingsIndependence]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+630*#Scale#)
+Y=(#Inset#+702*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
 Text=Closing settings leaves Network running.
 
 [MeterNetworkSettingsOpenNetwork]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
 X=(#ContentX#+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+558*#Scale#)
+Y=(#Inset#+630*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0
@@ -582,9 +690,10 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenPanel('Network')"
 
 [MeterNetworkSettingsSpeedLogOpen]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
 X=(#ContentX#+((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+558*#Scale#)
+Y=(#Inset#+630*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0
@@ -595,9 +704,10 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenLog()"]
 
 [MeterNetworkSettingsOpenFile]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
 X=(#ContentX#+0*((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+590*#Scale#)
+Y=(#Inset#+662*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0
@@ -608,9 +718,10 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenFile()"]
 
 [MeterNetworkSettingsApplyFile]
 Meter=String
+Container=MeterScrollBody
 MeterStyle=StyleButton | StyleNetworkSettingsUI
 X=(#ContentX#+1*((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+590*#Scale#)
+Y=(#Inset#+662*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0

@@ -475,16 +475,61 @@ Meter=Shape
 MeterStyle=StyleRule | StyleNetworkSettingsUI
 Y=(#Inset#+349*#Scale#)
 
-[MeterNetworkSettingsActionsSection]
+[MeterNetworkSettingsSpeedLogSection]
 Meter=String
 MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
 Y=(#Inset#+463*#Scale#)
+Text=Speed test
+
+[MeterNetworkSettingsSpeedLogRule]
+Meter=Shape
+MeterStyle=StyleRule | StyleNetworkSettingsUI
+Y=(#Inset#+484*#Scale#)
+
+[MeterNetworkSettingsSpeedLogRow]
+Meter=Shape
+MeterStyle=StyleUtilitySettingsRow | StyleNetworkSettingsUI
+Y=(#Inset#+490*#Scale#)
+X=(#ContentX#+150*#Scale#)
+W=(#ContentWidth#-150*#Scale#)
+H=(20*#Scale#)
+Shape=Rectangle 0,0,(#ContentWidth#-150*#Scale#),(20*#Scale#) | Fill Color #GraphBackgroundColor# | StrokeWidth 0
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleSpeedLog()"]
+
+[MeterNetworkSettingsSpeedLogLabel]
+Meter=String
+MeterStyle=StyleUtilitySettingsLabel | StyleNetworkSettingsUI
+Y=(#Inset#+492*#Scale#)
+X=#ContentX#
+W=(144*#Scale#)
+H=(18*#Scale#)
+Padding=0,0,0,0
+Text=Log CLI results (CSV)
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleSpeedLog()"]
+
+[MeterNetworkSettingsSpeedLogValue]
+Meter=String
+MeterStyle=StyleUtilitySettingsValue | StyleNetworkSettingsUI
+Y=(#Inset#+490*#Scale#)
+X=(#ContentX#+150*#Scale#)
+W=(#ContentWidth#-156*#Scale#)
+H=(18*#Scale#)
+Padding=(3*#Scale#),#Scale#,(3*#Scale#),#Scale#
+StringAlign=Left
+SolidColor=0,0,0,0
+Text=...
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "ToggleSpeedLog()"]
+
+[MeterNetworkSettingsActionsSection]
+Meter=String
+MeterStyle=StyleUtilitySettingsSection | StyleNetworkSettingsUI
+Y=(#Inset#+519*#Scale#)
 Text=Open and apply
 
 [MeterNetworkSettingsActionsRule]
 Meter=Shape
 MeterStyle=StyleRule | StyleNetworkSettingsUI
-Y=(#Inset#+484*#Scale#)
+Y=(#Inset#+540*#Scale#)
 
 [MeterNetworkSettingsLookupHint]
 Meter=String
@@ -508,7 +553,7 @@ Text=WLAN index is not the adapter: check the SSID.
 Meter=String
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+556*#Scale#)
+Y=(#Inset#+612*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
 Text=Changes save immediately. File edits need Apply.
@@ -517,7 +562,7 @@ Text=Changes save immediately. File edits need Apply.
 Meter=String
 MeterStyle=StyleLabel | StyleNetworkSettingsUI
 X=#ContentX#
-Y=(#Inset#+574*#Scale#)
+Y=(#Inset#+630*#Scale#)
 W=#ContentWidth#
 H=(18*#Scale#)
 Text=Closing settings leaves Network running.
@@ -525,9 +570,9 @@ Text=Closing settings leaves Network running.
 [MeterNetworkSettingsOpenNetwork]
 Meter=String
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
-X=(#ContentX#+#ContentWidth#/2)
-Y=(#Inset#+502*#Scale#)
-W=#ContentWidth#
+X=(#ContentX#+(#ContentWidth#-4*#Scale#)/4)
+Y=(#Inset#+558*#Scale#)
+W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0
 StringAlign=CenterCenter
@@ -535,11 +580,24 @@ SolidColor=#GraphBackgroundColor#
 Text=Show Network
 LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenPanel('Network')"]
 
+[MeterNetworkSettingsSpeedLogOpen]
+Meter=String
+MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
+X=(#ContentX#+((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
+Y=(#Inset#+558*#Scale#)
+W=((#ContentWidth#-4*#Scale#)/2)
+H=(24*#Scale#)
+Padding=0,0,0,0
+StringAlign=CenterCenter
+SolidColor=#GraphBackgroundColor#
+Text=Open speed log
+LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenLog()"]
+
 [MeterNetworkSettingsOpenFile]
 Meter=String
 MeterStyle=StyleButton | StyleSecondaryButton | StyleNetworkSettingsUI
 X=(#ContentX#+0*((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+534*#Scale#)
+Y=(#Inset#+590*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0
@@ -552,7 +610,7 @@ LeftMouseUpAction=[!CommandMeasure MeasureNetworkSettings "OpenFile()"]
 Meter=String
 MeterStyle=StyleButton | StyleNetworkSettingsUI
 X=(#ContentX#+1*((#ContentWidth#-4*#Scale#)/2+4*#Scale#)+(#ContentWidth#-4*#Scale#)/4)
-Y=(#Inset#+534*#Scale#)
+Y=(#Inset#+590*#Scale#)
 W=((#ContentWidth#-4*#Scale#)/2)
 H=(24*#Scale#)
 Padding=0,0,0,0

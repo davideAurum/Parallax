@@ -49,9 +49,9 @@ Sign in and Disconnect were in Media settings until 2026-11-25; Start, Stop and 
 | HWiNFO | `Running`, `Open Sensors` (running, but nothing is exported, which a closed Sensors window causes) or `Not running`. A frozen export is not detected here; CPU Meter detects it after a minute. |
 | Update check | `Daily, GitHub`, `Off` or `Custom`, as saved in Global Settings; a change there reloads this panel. The developer copy is made with its own check off and reads `Off in this copy` (2026-11-25; it read `Off`, which looked like a contradiction beside the release's Global Settings). |
 | Outside lookups | `On`, `Off` or `Custom` (any other saved value), as the [Network meter](modules/Network.md) saved its switch; read on every update, so a change shows without a reload. A missing file or key reads `Off`. **Network settings** opens the switch. |
-| Speed test | `On click`: the Network meter's Speed test row opens the site in the browser. |
+| Speed test | `On click`: the Network meter's Speed test row runs Ookla's Speedtest CLI if installed, and otherwise opens the site in the browser. |
 
-The line under the two rows names the sites: `Lookups: ipwho.is and 1.1.1.1. Test: speedtest.net.` The lookups are made only while the switch is on; the test site is contacted by the browser, only after a click. The panel itself contacts neither.
+The line under the two rows names the sites: `Lookups: ipwho.is, 1.1.1.1. Test: Ookla CLI or web.` The lookups are made only while the switch is on; the speed test is run by the CLI or the browser, only after a click. The panel itself contacts neither.
 
 ## YouTube on the TV
 

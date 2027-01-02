@@ -14,8 +14,10 @@ local function trim(s)
     return tostring(s or ''):match('^%s*(.-)%s*$')
 end
 
--- Speed test row: peaks of the meter's own one-second samples over a window of
--- wall-clock seconds, held in memory only. Nothing here opens or contacts anything.
+-- Speed test row. A result from Ookla's command-line tool, or, when the test runs
+-- in the browser instead, peaks of the meter's own one-second samples over a
+-- window of wall-clock seconds. Both are held in memory only. Nothing here opens,
+-- launches or contacts anything.
 M.SPEED_SECONDS = 90
 
 function M.newSpeed()
@@ -43,7 +45,8 @@ end
 
 -- One controller tick: `result` is M.step's answer for these rates.
 function M.speedSample(speed, result, inbound, outbound, now)
-    if speed.state == 'idle' then return end
+    -- Only a browser window and a held result belong to an adapter.
+    if speed.state ~= 'testing' and speed.state ~= 'done' and speed.state ~= 'result' then return end
     if result.identity then
         -- Another adapter's peaks would be misleading; a short drop has no identity.
         if speed.identity and result.identity ~= speed.identity then
@@ -93,9 +96,75 @@ function M.peaks(inbound, outbound, units)
     return string.format('%s / %s %s', (figures(a / base)), (figures(b / base)), labels[i])
 end
 
+-- The CLI's --format=json result line: bandwidth is in bytes per second. Speeds,
+-- ping, the server's name and place and the result's link are read; the addresses
+-- and provider in it are left alone.
+function M.parseSpeed(output)
+    output = tostring(output or '')
+    if not output:find('"type":"result"', 1, true) then return nil end
+    local function field(object, name)
+        local body = output:match('"' .. object .. '":(%b{})')
+        return body and tonumber(body:match('"' .. name .. '":([%d.]+)'))
+    end
+    local down, up = field('download', 'bandwidth'), field('upload', 'bandwidth')
+    if not down or not up then return nil end
+    local function text(object, name)
+        local body = output:match('"' .. object .. '":(%b{})')
+        -- Escaped quotes and slashes are unescaped after finding the closing quote.
+        local raw = body and body:gsub('\\"', '\1'):match('"' .. name .. '":"([^"]*)"')
+        return raw and (raw:gsub('\1', '"'):gsub('\\/', '/')) or nil
+    end
+    local url = text('result', 'url')
+    if url and url:sub(1, 26) ~= 'https://www.speedtest.net/' then url = nil end
+    return { inbound = down * 8, outbound = up * 8, ping = field('ping', 'latency'),
+        server = text('server', 'name'), location = text('server', 'location'), url = url }
+end
+
+-- The opt-in history of CLI results: one CSV file beside Rainmeter's settings, so
+-- replacing the skin keeps it.
+M.HISTORY_NAME = 'Parallax-speedtests.csv'
+M.HISTORY_HEADER = '\239\187\191date,download_mbps,upload_mbps,ping_ms,server,location,result_url\r\n'
+
+function M.historyPath(settings)
+    settings = tostring(settings or '')
+    if settings == '' or settings:find('[%c"]') then return nil end
+    return settings .. M.HISTORY_NAME
+end
+
+-- Server text comes from a stranger: no line breaks, and nothing a spreadsheet
+-- would run as a formula.
+local function cell(value)
+    local s = tostring(value or ''):gsub('%c', ' ')
+    if s:find('^[=+%-@]') then s = "'" .. s end
+    if s:find('[,"]') then s = '"' .. s:gsub('"', '""') .. '"' end
+    return s
+end
+
+function M.historyLine(result, date)
+    return table.concat({ date, string.format('%.2f', result.inbound / 1e6),
+        string.format('%.2f', result.outbound / 1e6),
+        result.ping and string.format('%.0f', result.ping) or '',
+        cell(result.server), cell(result.location), cell(result.url) }, ',') .. '\r\n'
+end
+
+-- The CLI stopped to ask for its terms. A usage message also names the
+-- --accept flags, so those lines do not count.
+function M.needsTerms(output)
+    local text = tostring(output or ''):lower()
+    if text:find('unrecognized option', 1, true) then return false end
+    return text:find('license', 1, true) ~= nil or text:find('gdpr', 1, true) ~= nil
+end
+
 -- The row's label and value.
 function M.speedText(speed, units)
-    if speed.state == 'idle' then return 'Speed test', 'Run in browser' end
+    if speed.state == 'idle' then return 'Speed test', 'Click to run' end
+    if speed.state == 'running' then return 'Testing', 'Ookla CLI' end
+    if speed.state == 'failed' then return 'Test failed', 'Click for web' end
+    if speed.state == 'terms' then return 'Speed test', 'Accept terms' end
+    if speed.state == 'result' then
+        local label = speed.ping and string.format('%.0f ms', speed.ping) or 'Result'
+        return label, M.peaks(speed.peakIn, speed.peakOut, units)
+    end
     local value = speed.peakIn and M.peaks(speed.peakIn, speed.peakOut, units) or '--'
     return speed.state == 'testing' and 'Testing' or 'Peak seen', value
 end

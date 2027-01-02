@@ -28,3 +28,6 @@ NetworkOutsideLookups=0
 NetworkPingSeconds=30
 ; 1 makes the Wi-Fi icon follow the signal level; 0 always shows the full icon.
 NetworkWiFiLevelIcon=1
+; 1 appends each Speedtest CLI result from the meter to Parallax-speedtests.csv in
+; Rainmeter's settings folder. 0 writes nothing.
+NetworkSpeedLog=0

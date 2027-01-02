@@ -10,17 +10,20 @@ local numberRules = {
     NetworkWiFiInterface = {minimum = 0, maximum = 63, decimals = 0}
 }
 -- Keys newer than some saved files. A file without one reads as its default.
-local defaults = {NetworkOutsideLookups = '0', NetworkPingSeconds = '30', NetworkWiFiLevelIcon = '1'}
+local defaults = {NetworkOutsideLookups = '0', NetworkPingSeconds = '30', NetworkWiFiLevelIcon = '1',
+    NetworkSpeedLog = '0'}
 local configs = {Network = 'Parallax\\Network'}
 local keys = {
     NetworkInterface = 'Adapter', NetworkUnits = 'Units', Columns = 'Width', PanelHeight = 'Height',
     NetworkOutsideLookups = 'Lookups', NetworkPingSeconds = 'Ping',
-    NetworkWiFiEnabled = 'WiFiEnabled', NetworkWiFiInterface = 'WiFiIndex', NetworkWiFiLevelIcon = 'LevelIcon'
+    NetworkWiFiEnabled = 'WiFiEnabled', NetworkWiFiInterface = 'WiFiIndex', NetworkWiFiLevelIcon = 'LevelIcon',
+    NetworkSpeedLog = 'SpeedLog'
 }
 local keyLookup = {}
 for key in pairs(keys) do keyLookup[key:lower()] = key end
 local order = {'NetworkInterface', 'NetworkUnits', 'Columns', 'PanelHeight', 'NetworkOutsideLookups',
-    'NetworkPingSeconds', 'NetworkWiFiEnabled', 'NetworkWiFiInterface', 'NetworkWiFiLevelIcon'}
+    'NetworkPingSeconds', 'NetworkWiFiEnabled', 'NetworkWiFiInterface', 'NetworkWiFiLevelIcon',
+    'NetworkSpeedLog'}
 
 local function trim(value) return tostring(value or ''):match('^%s*(.-)%s*$') end
 local function safe(value)
@@ -136,7 +139,8 @@ local function display(key, raw)
     elseif key == 'Columns' then
         local valid = raw == '1' or raw == '2'
         return valid and raw or 'Invalid', valid
-    elseif key == 'NetworkWiFiEnabled' or key == 'NetworkOutsideLookups' or key == 'NetworkWiFiLevelIcon' then
+    elseif key == 'NetworkWiFiEnabled' or key == 'NetworkOutsideLookups' or key == 'NetworkWiFiLevelIcon'
+        or key == 'NetworkSpeedLog' then
         local valid = raw == '0' or raw == '1'
         return valid and (raw == '1' and 'On' or 'Off') or 'Invalid', valid
     elseif key == 'NetworkWiFiInterface' then
@@ -222,6 +226,16 @@ end
 function ToggleWiFi() return change('NetworkWiFiEnabled', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
 function ToggleOutsideLookups() return change('NetworkOutsideLookups', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
 function ToggleWiFiLevelIcon() return change('NetworkWiFiLevelIcon', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
+function ToggleSpeedLog() return change('NetworkSpeedLog', 'Network', function(raw) return raw == '1' and '0' or '1' end) end
+function OpenLog()
+    if inputBlocked() then return false end
+    local path = Core and Core.historyPath(SKIN:GetVariable('SETTINGSPATH', ''))
+    local file = path and io.open(path, 'rb')
+    if not file then status('No speed test logged yet.', false); redraw(); return false end
+    file:close()
+    SKIN:Bang('"notepad.exe" "' .. path .. '"')
+    return true
+end
 function CycleWiFiIndex() return AdjustNumber('NetworkWiFiInterface', 1) end
 function AdjustNumber(key, direction)
     local rule = numberRules[key]

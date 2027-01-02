@@ -68,11 +68,11 @@ try {
     foreach ($target in @('UnitsValue')) { foreach ($caption in @('bits','bytes')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption } }
     foreach ($target in @('WidthValue')) { foreach ($caption in @('1','2')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption } }
     foreach ($caption in @('1','10','30','60','3600')) { Add-Glyph 'MeterNetworkSettingsPingValue' $caption }
-    foreach ($target in @('LookupsValue','WiFiEnabledValue','LevelIconValue')) {
+    foreach ($target in @('LookupsValue','WiFiEnabledValue','LevelIconValue','SpeedLogValue')) {
         foreach ($caption in @('On','Off')) { Add-Glyph ('MeterNetworkSettings'+$target) $caption }
     }
     foreach ($caption in @('0','63')) { Add-Glyph 'MeterNetworkSettingsWiFiIndexValue' $caption }
-    foreach ($field in @('Adapter','Units','Width','Height','Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon')) {
+    foreach ($field in @('Adapter','Units','Width','Height','Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon','SpeedLog')) {
         foreach ($caption in @('Missing','Invalid')) { Add-Glyph ('MeterNetworkSettings'+$field+'Value') $caption }
     }
     Add-Glyph 'MeterNetworkSettingsAdapterValue' 'Best'
@@ -85,7 +85,7 @@ try {
         'Saved. Refresh requested.','File reloaded. Refresh requested.',
         'Cannot open Network.inc.','Invalid navigation target.','Finish the open number editor.','Saved value changed; edit again.',
         'Enter a number or edit the file.','Edit this custom value in Network.inc.','Number editor unavailable.',
-        'Enter to apply. Esc to cancel.','Number edit cancelled.','Number was not applied.')) { Add-Glyph 'MeterNetworkSettingsStatus' $caption }
+        'Enter to apply. Esc to cancel.','Number edit cancelled.','Number was not applied.','No speed test logged yet.')) { Add-Glyph 'MeterNetworkSettingsStatus' $caption }
     $cases=@(
         [pscustomobject]@{Width=180;Scale=0.75;Typography='maximum'},
         [pscustomobject]@{Width=220;Scale=1;Typography='default'},
@@ -119,7 +119,7 @@ try {
         foreach ($key in $fixture.Keys) { $global=Set-VariableText $global $key $fixture[$key] }
         $globalPath=Join-Path $caseRoot '@Resources\User\Settings.inc';Write-TestFile $globalPath $global
         $module=Get-Content -LiteralPath (Join-Path $resourcesRoot 'User\Network.inc') -Raw
-        foreach ($entry in @(@('NetworkUnits','bits'),@('Columns','1'),@('PanelHeight','236'),@('NetworkInCeilingMbps','100'),@('NetworkOutCeilingMbps','25'),@('NetworkConnectionColumns','deprecated'),@('NetworkConnectionHeight','retain legacy minimum'),@('NetworkWiFiEnabled','0'),@('NetworkWiFiInterface','0'),@('NetworkOutsideLookups','0'),@('NetworkPingSeconds','30'),@('NetworkWiFiLevelIcon','1'))) {
+        foreach ($entry in @(@('NetworkUnits','bits'),@('Columns','1'),@('PanelHeight','236'),@('NetworkInCeilingMbps','100'),@('NetworkOutCeilingMbps','25'),@('NetworkConnectionColumns','deprecated'),@('NetworkConnectionHeight','retain legacy minimum'),@('NetworkWiFiEnabled','0'),@('NetworkWiFiInterface','0'),@('NetworkOutsideLookups','0'),@('NetworkPingSeconds','30'),@('NetworkWiFiLevelIcon','1'),@('NetworkSpeedLog','0'))) {
             $module=Set-VariableText $module $entry[0] $entry[1]
         }
         if ($index -eq 1) {
@@ -128,7 +128,7 @@ try {
             $module=Set-VariableText $module 'PanelHeight' '333'
         }
         # The second case is a file saved before the newer keys existed.
-        if ($index -eq 2) { $module=[regex]::Replace($module,'(?m)^(NetworkOutsideLookups|NetworkPingSeconds|NetworkWiFiLevelIcon)=[^\r\n]*\r?\n?','') }
+        if ($index -eq 2) { $module=[regex]::Replace($module,'(?m)^(NetworkOutsideLookups|NetworkPingSeconds|NetworkWiFiLevelIcon|NetworkSpeedLog)=[^\r\n]*\r?\n?','') }
         $modulePath=Join-Path $caseRoot '@Resources\User\Network.inc';Write-TestFile $modulePath $module
         $before.Add([pscustomobject]@{Global=$globalPath;GlobalHash=(Get-FileHash -LiteralPath $globalPath).Hash;Module=$modulePath;ModuleHash=(Get-FileHash -LiteralPath $modulePath).Hash})
         $entry=[regex]::Replace($sourceEntry,'(?m)^Update=-1\r?$','Update=100')
@@ -348,6 +348,7 @@ public static class ParallaxNetworkSettingsCapture {
         @('heightUp','PanelHeight','237'),@('heightDown','PanelHeight','236'),
         @('lookups','NetworkOutsideLookups','1'),@('lookups','NetworkOutsideLookups','0'),
         @('icon','NetworkWiFiLevelIcon','0'),@('icon','NetworkWiFiLevelIcon','1'),
+        @('speedLog','NetworkSpeedLog','1'),@('speedLog','NetworkSpeedLog','0'),
         @('pingUp','NetworkPingSeconds','60'),@('pingDown','NetworkPingSeconds','30'),
         @('pingDown','NetworkPingSeconds','10'),@('pingUp','NetworkPingSeconds','30'))) {
         Check-Control $choice[0] $choice[1] $choice[2]

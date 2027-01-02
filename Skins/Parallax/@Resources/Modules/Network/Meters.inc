@@ -99,9 +99,10 @@ H=(18*#Scale#)
 FontColor=#NetworkOutColor#
 Text=--
 
-; The speed test row, directly under the live speeds: a click opens the test site
-; in the browser and Network.lua keeps the peak in and out this meter sees. The
-; meter itself contacts nothing. One transparent hit area covers the row.
+; The speed test row, directly under the live speeds: a click runs Ookla's CLI and
+; shows its result, or opens the test site in the browser and keeps the peak in and
+; out this meter sees. Nothing runs until a click. One transparent hit area covers
+; the row.
 [MeterNetworkSpeedHit]
 Meter=Image
 X=#ContentX#
@@ -140,7 +141,7 @@ InlineSetting=Color | #NetworkInColor#
 InlinePattern=^([0-9.]+) /
 InlineSetting2=Color | #NetworkOutColor#
 InlinePattern2=/ ([0-9.]+)
-Text=Run in browser
+Text=Click to run
 MouseActionCursor=1
 LeftMouseUpAction=[!CommandMeasure MeasureNetworkController "SpeedClick()"]
 

@@ -280,8 +280,13 @@ function Suite.run(Core, fixtures)
             State = 'state', In = 'inbound', Out = 'outbound'}
         local skin = {}
         function skin:GetVariable(key, default) return mock.variables[key] or default end
+        mock.output = ''
         function skin:GetMeasure(name)
             truth(measureNames[name], 'unknown controller measure: ' .. name)
+            if name == 'MeasureNetworkSpeedRun' then
+                return {GetStringValue = function() return mock.output end,
+                    GetValue = function() return mock.code end}
+            end
             if mock.missing[name] then return nil end
             local key = assert(names[name:match('^MeasureNetwork(.+)$')], name)
             return {GetValue = function() return mock.sample[key] end,
@@ -289,7 +294,9 @@ function Suite.run(Core, fixtures)
         end
         function skin:Bang(bang, ...)
             local args = {...}; mock.calls[#mock.calls + 1] = {bang = bang, args = args}
-            if bang == '!SetOption' then
+            if bang == '!SetOption' and args[1] == 'MeasureNetworkSpeedRun' then
+                mock.latest[args[1] .. ':' .. args[2]] = args[3]
+            elseif bang == '!SetOption' then
                 truth(meterNames[args[1]], 'unknown controller meter: ' .. tostring(args[1]))
                 mock.latest[args[1] .. ':' .. args[2]] = args[3]
             elseif bang == '!SetVariable' then
@@ -306,7 +313,21 @@ function Suite.run(Core, fixtures)
         function self:GetNumberOption(key, default)
             return ({GraphWidth = 188, GraphHeight = 48, GraphScale = 1})[key] or default
         end
-        local env = setmetatable({SKIN = skin, SELF = self, os = {time = function() return mock.now end}}, {__index = _G})
+        -- Writes go to memory: path -> contents.
+        mock.files, mock.opens = {}, 0
+        local mockIO = {}
+        function mockIO.open(path, mode)
+            mock.opens = mock.opens + 1
+            equal(mode, 'ab', 'the history is only ever appended to')
+            if mock.failOpen then return nil, 'locked' end
+            return {
+                seek = function() return #(mock.files[path] or '') end,
+                write = function(_, data) mock.files[path] = (mock.files[path] or '') .. data; return true end,
+                close = function() return true end,
+            }
+        end
+        local clock = {time = function() return mock.now end, date = function() return '2030-01-02 03:04:05' end}
+        local env = setmetatable({SKIN = skin, SELF = self, io = mockIO, os = clock}, {__index = _G})
         local chunk = assert(loadfile(fixtures.moduleRoot .. '\\Network.lua'))
         setfenv(chunk, env); chunk(); env.Initialize()
         function mock:tick()
@@ -463,9 +484,9 @@ function Suite.run(Core, fixtures)
         return label .. '; ' .. value
     end
 
-    test('speed row goes from Run in browser through Testing to Peak seen with separate in and out peaks', function()
+    test('speed row goes from Click to run through Testing to Peak seen with separate in and out peaks', function()
         local model, speed = ready(), Core.newSpeed()
-        equal(row(speed), 'Speed test; Run in browser')
+        equal(row(speed), 'Speed test; Click to run')
         equal(Core.speedToggle(speed, model.identity, 102), true)
         equal(row(speed), 'Testing; --')
         run(model, speed, 103, 103, {inbound = 312400000, outbound = 1000})
@@ -527,7 +548,7 @@ function Suite.run(Core, fixtures)
             run(model, speed, 107, 109)
             truth(speed.state ~= 'idle' and speed.peakIn, 'a short drop cleared the result')
             run(model, speed, 110, 110, {guid = secondGuid})
-            equal(row(speed), 'Speed test; Run in browser')
+            equal(row(speed), 'Speed test; Click to run')
             equal(speed.peakIn, nil)
         end
         local model, speed = ready(), Core.newSpeed()
@@ -546,33 +567,172 @@ function Suite.run(Core, fixtures)
         equal(Core.peaks(1, 1, 'invalid'), 'Check units')
         equal(Core.peaks(0/0, 1, 'bits'), '--')
     end)
-    test('one click opens the site once per test, never while Testing; recording alone opens nothing', function()
-        local mock = controller()
-        local env, opened = mock.environment, {}
-        local skin = env.SKIN
-        local base = skin.Bang
-        function skin:Bang(bang, ...)
-            if bang:sub(1, 1) == '[' then opened[#opened + 1] = bang; return end
-            if bang == '!UpdateMeter' or bang == '!Redraw' then return end
-            return base(self, bang, ...)
+    -- Synthetic CLI output: documentation-range addresses, invented speeds.
+    local CLI_RESULT = '{"type":"result","ping":{"jitter":0.7,"latency":12.4},'
+        .. '"download":{"bandwidth":39050000,"bytes":1,"latency":{"iqm":38.9}},'
+        .. '"upload":{"bandwidth":5150000,"bytes":1,"latency":{"iqm":4.3}},'
+        .. '"interface":{"externalIp":"203.0.113.9"}}'
+
+    test('CLI output parses bytes per second into bits per second and ping', function()
+        local parsed = assert(Core.parseSpeed(CLI_RESULT))
+        equal(parsed.inbound, 312400000)
+        equal(parsed.outbound, 41200000)
+        equal(parsed.ping, 12.4)
+        equal(Core.parseSpeed('[info] noise\r\n' .. CLI_RESULT .. '\r\n').inbound, 312400000, 'leading log line')
+        for _, bad in ipairs({'', 'not json', '{"type":"log","message":"x"}',
+            '{"type":"result","download":{"bandwidth":1}}'}) do
+            equal(Core.parseSpeed(bad), nil, bad)
         end
-        for _ = 1, 3 do mock:tick() end
-        env.SpeedClick()
-        equal(#opened, 1)
-        equal(opened[1], '["https://www.speedtest.net/"]')
-        mock:tick()
-        env.SpeedClick()                        -- stops early
-        equal(#opened, 1, 'a click while Testing opened the site')
-        env.SpeedClick()                        -- a new test
-        equal(#opened, 2)
-        for _ = 1, 95 do mock:tick() end
-        env.SpeedClick()                        -- after the window ran out
-        equal(#opened, 3)
-        env.SpeedRecord(); env.SpeedRecord()
-        equal(#opened, 3, 'recording opened the site')
     end)
 
-    test('the row shows Run in browser, Testing and Peak seen with the peaks at once on each toggle', function()
+    -- A controller that also accepts the row's process and redraw bangs.
+    local function clicker()
+        local mock = controller()
+        local env = mock.environment
+        local base = env.SKIN.Bang
+        mock.opened, mock.commands, mock.warnings = {}, {}, 0
+        function env.SKIN:Bang(bang, ...)
+            if bang == '!Log' then mock.warnings = mock.warnings + 1; return end
+            if bang:sub(1, 1) == '[' then mock.opened[#mock.opened + 1] = bang; return end
+            if bang == '!CommandMeasure' then
+                local command, measure = ...
+                equal(measure == 'MeasureNetworkSpeedRun' or command == 'MeasureNetworkSpeedRun', true, 'command target')
+                mock.commands[#mock.commands + 1] = measure == 'MeasureNetworkSpeedRun' and command or measure
+                return
+            end
+            if bang == '!UpdateMeter' or bang == '!UpdateMeasure' or bang == '!Redraw' then return end
+            return base(self, bang, ...)
+        end
+        function mock:shown()
+            return self.latest['MeterNetworkSpeedLabel:Text'] .. '; ' .. self.latest['MeterNetworkSpeedValue:Text']
+        end
+        function mock:finish(output, code) self.output, self.code = output, code or 1; env.SpeedFinished() end
+        for _ = 1, 3 do mock:tick() end
+        return mock
+    end
+
+    test('a click runs the CLI hidden, never with a terms flag, and shows its result', function()
+        local mock = clicker()
+        local env = mock.environment
+        equal(mock:shown(), 'Speed test; Click to run')
+        env.SpeedClick()
+        equal(mock.commands[1], 'Run')
+        -- Launched directly: Kill and Timeout reach only the process RunCommand started.
+        equal(mock.latest['MeasureNetworkSpeedRun:Program'], 'speedtest.exe')
+        local parameter = mock.latest['MeasureNetworkSpeedRun:Parameter']
+        equal(parameter, '--format=json --progress=no')
+        truth(not parameter:find('accept', 1, true), 'the skin accepted terms for the user')
+        equal(mock:shown(), 'Testing; Ookla CLI')
+        mock:tick()
+        equal(mock:shown(), 'Testing; Ookla CLI', 'a controller tick ended the run')
+        mock:finish(CLI_RESULT)
+        equal(mock:shown(), '12 ms; 312 / 41.2 Mbit/s')
+        mock.variables.NetworkUnits = 'bytes'; mock:tick()
+        equal(mock:shown(), '12 ms; 39.1 / 5.15 MB/s')
+        equal(#mock.opened, 0, 'a browser opened beside the CLI')
+    end)
+    test('a second click while the CLI runs stops it and ignores its late output', function()
+        local mock = clicker()
+        mock.environment.SpeedClick()
+        mock.environment.SpeedClick()
+        equal(mock.commands[2], 'Kill')
+        equal(mock:shown(), 'Speed test; Click to run')
+        mock:finish(CLI_RESULT)
+        equal(mock:shown(), 'Speed test; Click to run')
+        equal(#mock.opened, 0)
+    end)
+    test('without the CLI a click falls back to the browser and records peaks', function()
+        local mock = clicker()
+        mock.environment.SpeedClick()
+        mock:finish('', 103)
+        equal(#mock.opened, 1)
+        equal(mock.opened[1], '["https://www.speedtest.net/"]')
+        equal(mock:shown(), 'Testing; --')
+        mock.environment.SpeedClick()
+        equal(#mock.opened, 1, 'a click while Testing opened the site')
+        equal(#mock.commands, 1, 'a click while Testing started the CLI')
+    end)
+    test('a failed or silent CLI run says so, and the next click opens the browser', function()
+        -- The last is the usage text an unknown option prints; it names the terms flags.
+        for _, output in ipairs({'', '[error] Cannot resolve host',
+            'Unrecognized option --x\r\n  --accept-license\r\n  --accept-gdpr'}) do
+            local mock = clicker()
+            mock.environment.SpeedClick()
+            mock:finish(output)
+            equal(mock:shown(), 'Test failed; Click for web')
+            equal(#mock.opened, 0, 'the browser opened without a click')
+            mock.environment.SpeedClick()
+            equal(#mock.opened, 1)
+        end
+    end)
+    test('unaccepted terms are left to the user in a visible console', function()
+        local mock = clicker()
+        mock.environment.SpeedClick()
+        mock:finish('License acceptance required. Accept this license to continue.')
+        equal(mock:shown(), 'Speed test; Accept terms')
+        mock.environment.SpeedClick()
+        equal(mock.opened[1], '["cmd.exe" "/k" "speedtest"]')
+        equal(mock:shown(), 'Speed test; Click to run')
+    end)
+    local HISTORY = 'C:\\Settings\\Parallax-speedtests.csv'
+    local LOGGED = '{"type":"result","ping":{"latency":12.4},"download":{"bandwidth":39050000},'
+        .. '"upload":{"bandwidth":5150000},"interface":{"externalIp":"203.0.113.9"},'
+        .. '"server":{"id":1,"name":"Example, \\"Net\\"","location":"=Springfield","ip":"198.51.100.7"},'
+        .. '"result":{"id":"x","url":"https://www.speedtest.net/result/c/abc"}}'
+    local HEADER = '\239\187\191date,download_mbps,upload_mbps,ping_ms,server,location,result_url\r\n'
+    local LINE = '2030-01-02 03:04:05,312.40,41.20,12,"Example, ""Net""",\'=Springfield,https://www.speedtest.net/result/c/abc\r\n'
+
+    local function logged(setting)
+        local mock = clicker()
+        mock.variables.SETTINGSPATH = 'C:\\Settings\\'
+        mock.variables.NetworkSpeedLog = setting
+        return mock
+    end
+    local function runOnce(mock, output, code)
+        mock.environment.SpeedClick()
+        mock:finish(output, code)
+    end
+
+    test('with the log on, each CLI result appends one safe CSV line under one header', function()
+        local mock = logged('1')
+        runOnce(mock, LOGGED)
+        equal(mock.files[HISTORY], HEADER .. LINE)
+        runOnce(mock, LOGGED)
+        equal(mock.files[HISTORY], HEADER .. LINE .. LINE)
+        truth(not mock.files[HISTORY]:find('203.0.113.9', 1, true), 'an address was logged')
+        truth(not mock.files[HISTORY]:find('198.51.100.7', 1, true), 'the server address was logged')
+    end)
+    test('with the log off or unset, nothing is opened or written', function()
+        for _, setting in ipairs({'0', 'yes', false}) do
+            local mock = logged(setting or nil)
+            runOnce(mock, LOGGED)
+            equal(mock.opens, 0)
+        end
+    end)
+    test('failed, missing and stopped runs log nothing', function()
+        local mock = logged('1')
+        runOnce(mock, '[error] no route')
+        mock = logged('1'); runOnce(mock, '', 103)
+        mock = logged('1'); mock.environment.SpeedClick(); mock.environment.SpeedClick(); mock:finish(LOGGED)
+        equal(mock.opens, 0)
+    end)
+    test('a history file that cannot be opened still shows the result and warns', function()
+        local mock = logged('1')
+        mock.failOpen = true
+        runOnce(mock, LOGGED)
+        contains(mock:shown(), '312 / 41.2')
+        equal(mock.warnings, 1)
+    end)
+
+    test('another adapter clears a CLI result', function()
+        local mock = clicker()
+        mock.environment.SpeedClick()
+        mock:finish(CLI_RESULT)
+        mock.sample.guid = secondGuid; mock:tick()
+        equal(mock:shown(), 'Speed test; Click to run')
+    end)
+
+    test('the row shows Click to run, Testing and Peak seen with the peaks at once on each toggle', function()
         local mock = controller()
         local env = mock.environment
         local base = env.SKIN.Bang
@@ -584,7 +744,7 @@ function Suite.run(Core, fixtures)
             return mock.latest['MeterNetworkSpeedLabel:Text'] .. '; ' .. mock.latest['MeterNetworkSpeedValue:Text']
         end
         for _ = 1, 3 do mock:tick() end
-        equal(shown(), 'Speed test; Run in browser')
+        equal(shown(), 'Speed test; Click to run')
         env.SpeedRecord()
         equal(shown(), 'Testing; --')
         mock.sample.inbound, mock.sample.outbound = 312400000, 41200000

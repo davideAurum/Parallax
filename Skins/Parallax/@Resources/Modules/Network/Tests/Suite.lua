@@ -680,7 +680,7 @@ function Suite.run(Core, fixtures)
         .. '"server":{"id":1,"name":"Example, \\"Net\\"","location":"=Springfield","ip":"198.51.100.7"},'
         .. '"result":{"id":"x","url":"https://www.speedtest.net/result/c/abc"}}'
     local HEADER = '\239\187\191date,download_mbps,upload_mbps,ping_ms,server,location,result_url\r\n'
-    local LINE = '2030-01-02 03:04:05,312.40,41.20,12,"Example, ""Net""",\'=Springfield,https://www.speedtest.net/result/c/abc\r\n'
+    local LINE = '2030-01-02 03:04:05,312.40,41.20,12,"Example, ""Net""","\'=Springfield","https://www.speedtest.net/result/c/abc"\r\n'
 
     local function logged(setting)
         local mock = clicker()
@@ -701,6 +701,18 @@ function Suite.run(Core, fixtures)
         equal(mock.files[HISTORY], HEADER .. LINE .. LINE)
         truth(not mock.files[HISTORY]:find('203.0.113.9', 1, true), 'an address was logged')
         truth(not mock.files[HISTORY]:find('198.51.100.7', 1, true), 'the server address was logged')
+    end)
+    test('server text cannot start a formula, whichever delimiter a spreadsheet uses', function()
+        -- input -> the quoted cell
+        local cases = {
+            {'x;=1+1', '"x =1+1"'}, {' =1+1', '"\'=1+1"'}, {';=1+1', '"\'=1+1"'},
+            {'x\t=1+1', '"x =1+1"'}, {'\r\n@SUM(A1)', '"\'@SUM(A1)"'}, {'+1', '"\'+1"'},
+            {'-1', '"\'-1"'}, {'a";=1', '"a"" =1"'}, {'Plain', '"Plain"'}, {'', '""'},
+        }
+        for _, case in ipairs(cases) do
+            local line = Core.historyLine({inbound = 1e6, outbound = 1e6, ping = 1, server = case[1]}, 'D')
+            equal(line, 'D,1.00,1.00,1,' .. case[2] .. ',"",""\r\n', case[1])
+        end
     end)
     test('with the log off or unset, nothing is opened or written', function()
         for _, setting in ipairs({'0', 'yes', false}) do

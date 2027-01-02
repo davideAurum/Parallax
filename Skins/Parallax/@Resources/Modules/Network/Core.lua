@@ -132,12 +132,12 @@ function M.historyPath(settings)
 end
 
 -- Server text comes from a stranger: no line breaks, and nothing a spreadsheet
--- would run as a formula.
+-- would run as a formula. Some locales split CSV at semicolons, where quotes in
+-- mid-line protect nothing, so those go too.
 local function cell(value)
-    local s = tostring(value or ''):gsub('%c', ' ')
+    local s = trim(tostring(value or ''):gsub('[%c;]', ' '))
     if s:find('^[=+%-@]') then s = "'" .. s end
-    if s:find('[,"]') then s = '"' .. s:gsub('"', '""') .. '"' end
-    return s
+    return '"' .. s:gsub('"', '""') .. '"'
 end
 
 function M.historyLine(result, date)

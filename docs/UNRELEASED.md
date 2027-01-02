@@ -2,17 +2,21 @@
 
 Where things stand between releases: what is on `main` but not yet in a published package, and what is still open. Update this file when work lands. When a release ships, move its "On main" entries into that release's notes and clear them here. Stage goals live in [ROADMAP.md](ROADMAP.md); this file is the short list.
 
-**On `main`:**
+**On `main`:** nothing yet.
 
-- **Network Meter speed test:** a play button on the row, filled on hover. Without Ookla's CLI the row reads **CLI missing** instead of opening the browser, and Network Settings offers the download page or a web test. Network Settings now scrolls on a short screen. Also fixes alpha.22 reading a missing CLI as **Test failed**. Open: a hand click and hover on an installed skin, and the setup flow on a PC without the CLI.
+**Latest release:** [0.1.0-alpha.23](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.23) (2027-01-02): a play button on the Network Meter speed test row, setup help when the Speedtest CLI is missing, and a fix for alpha.22 reading a missing CLI as **Test failed**. Tagged at `f6d2678`. Package SHA-256 `09905b893d88ff5a2dcba74dc5068f0085eef4cf5209572a6849b9990ffdc5c4`, 1,514,030 bytes (314 entries).
 
-**Latest release:** [0.1.0-alpha.22](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.22) (2027-01-02): Network Meter runs Ookla's Speedtest CLI from the speed test row, if installed, with an Off-by-default CSV log of results. Tagged at `94cdd18`. Package SHA-256 `bfde14757143224803771c78582319dc3ade606eeaf50cbbe4259f46c2291eff`, 1,512,871 bytes (314 entries).
+- **Checked:** on the tagged files, static validation, the three Network suites, the settings panel check, the 220-wide unified layout check, the Connections suite, the Python tool tests and the packaging and repaint-rule tests; against alpha.22 the only content differences are seven Network files, the version and the install header; the published feed and asset hashes match.
+- **Earlier, on the same code before the version bump:** the 180-wide layout check passed once after three runs that ran out of time; the Network scroll sweep passed its last two runs after several failures on window-moving steps, cause unknown.
+- **Not run:** a hand hover or click, the setup steps on a PC without the CLI, either setup button opening a real browser, a clean install, an upgrade over alpha.22, `Test-ParallaxUpgrade` and Skin Installer.
+
+**Release before it:** [0.1.0-alpha.22](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.22) (2027-01-02): Network Meter runs Ookla's Speedtest CLI from the speed test row, if installed, with an Off-by-default CSV log of results. Tagged at `94cdd18`. Package SHA-256 `bfde14757143224803771c78582319dc3ade606eeaf50cbbe4259f46c2291eff`, 1,512,871 bytes (314 entries).
 
 - **Checked:** on the tagged files, static validation, the three Network suites, the settings panel and unified layout checks, the Connections suite, the Python tool tests and the packaging and repaint-rule tests; the package verified; against alpha.21 the only content differences are the Network and Connections files, the version and the install header; the published feed and asset hashes match.
 - **Not run:** a clean install, an upgrade over alpha.21, `Test-ParallaxUpgrade`, Skin Installer, and the other suites.
 - **Speed test, unverified:** a physical click, **Open speed log** by hand, a console flash, the 120 s timeout, the CLI's output before its terms are accepted, the log in Excel and a non-ASCII settings folder.
 
-**Release before it:** [0.1.0-alpha.21](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.21) (2026-12-26): Cast device authentication for casts followed on the TV. Tagged at `e7c8a9f`. Package SHA-256 `f54f1b60e0cf1bdddfa669de93843ed12beb6eb7e97926ac8dd821f85490e30a`, 1,524,258 bytes (314 entries).
+**Earlier:** [0.1.0-alpha.21](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.21) (2026-12-26): Cast device authentication for casts followed on the TV. Tagged at `e7c8a9f`. Package SHA-256 `f54f1b60e0cf1bdddfa669de93843ed12beb6eb7e97926ac8dd821f85490e30a`, 1,524,258 bytes (314 entries).
 
 - **Checked:** on the tagged files, static validation; on the files one documentation-only commit earlier, the nine TV queue and cast suites and the packaging and repaint-rule tests; against alpha.20 the only content differences are the four TV queue files, the version and the install header; the published feed and asset hashes match.
 - **Earlier, before the last parsing fix:** 24 of 26 Media suites passed. `Test-ProviderLease` and `Test-SourceProvider` failed the same way on alpha.20 and were not investigated.

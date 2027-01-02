@@ -327,7 +327,7 @@ local function speedState(case)
 end
 local function speedChecks(case)
     local done=case=='sim-speed-done'
-    assert(record.idle=='Speed test; Run in browser','Row before a test: '..tostring(record.idle))
+    assert(record.idle=='Speed test; Click to run','Row before a test: '..tostring(record.idle))
     assert(record.testing=='Testing; 30.0 / 2.00 Mbit/s','Row during a test: '..tostring(record.testing))
     if done then assert(record.done=='Peak seen; 30.0 / 2.00 Mbit/s','Row after a test: '..tostring(record.done)) end
     assert(rowText()==(done and record.done or record.testing),'Row at report: '..rowText())

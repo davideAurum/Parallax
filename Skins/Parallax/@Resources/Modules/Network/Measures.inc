@@ -57,6 +57,17 @@ Cumulative=0
 UpdateDivider=1
 DynamicVariables=1
 
+; Inert until a click on the speed test row: Network.lua sets the command and runs
+; it once, hidden.
+[MeasureNetworkSpeedRun]
+Measure=Plugin
+Plugin=RunCommand
+State=Hide
+OutputType=ANSI
+Timeout=120000
+FinishAction=[!CommandMeasure MeasureNetworkController "SpeedFinished()"]
+UpdateDivider=-1
+
 ; Defined after native measures so presentation sees this update's samples.
 [MeasureNetworkController]
 Measure=Script

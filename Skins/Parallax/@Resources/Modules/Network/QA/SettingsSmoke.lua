@@ -4,7 +4,8 @@ local prefix, probes, meterNames = 'MeterNetworkSettings', {}, {}
 local fontOptions = {FontFace='Arial', FontSize='10', FontWeight='400',
     StringStyle='Normal', StringCase='None', CharacterSpacing='0'}
 local fields = {Adapter=101, Units=129, Width=157, Height=185, Lookups=242,
-    Ping=270, WiFiEnabled=355, WiFiIndex=383, LevelIcon=411}
+    Ping=270, WiFiEnabled=355, WiFiIndex=383, LevelIcon=411,
+    SpeedLog=490}
 local numeric = {Width='Columns',Height='PanelHeight',Ping='NetworkPingSeconds',
     WiFiIndex='NetworkWiFiInterface'}
 
@@ -72,7 +73,7 @@ end
 local function layout()
     local scale, cw = variable('Scale'),variable('ColumnWidth')
     assert(scale == SELF:GetNumberOption('ExpectedScale') and cw == SELF:GetNumberOption('ExpectedColumnWidth'), 'Fixture dimensions differ')
-    assert(variable('Columns') == 2 and variable('PanelHeight') == 598, 'Independent settings geometry changed')
+    assert(variable('Columns') == 2 and variable('PanelHeight') == 654, 'Independent settings geometry changed')
     assert(variable('BorderThickness') == 4 and variable('DividerThickness') == 4
         and variable('TableHeaderBorderThickness') == 0 and variable('DataBarThickness') == 12, 'Surface fixture changed')
     local maximum=SELF:GetOption('Typography')=='maximum'
@@ -139,14 +140,14 @@ local function layout()
     end
     assert(not SKIN:GetMeter(prefix..'ConnectionWidthValue') and not SKIN:GetMeter(prefix..'ConnectionHeightValue')
         and not SKIN:GetMeter(prefix..'OpenConnection'), 'Retired separate Connection settings remain')
-    for _,field in ipairs({'Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon'}) do
+    for _,field in ipairs({'Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon','SpeedLog'}) do
         for _,part in ipairs(numeric[field] and {'Decrease','Frame','Label','Value','Increase'} or {'Row','Label','Value'}) do
             local target=meter(prefix..field..part)
             assert(target:GetOption('Hidden','0')=='0' and target:GetOption('LeftMouseUpAction','')~='', field..' controls must remain accessible')
         end
     end
-    local following={Traffic='AdapterRow',Lookup='LookupsRow',WiFi='WiFiEnabledRow',Actions='OpenNetwork'}
-    for id,y in pairs({Traffic=74,Lookup=215,WiFi=328,Actions=463}) do
+    local following={Traffic='AdapterRow',Lookup='LookupsRow',WiFi='WiFiEnabledRow',Actions='OpenNetwork',SpeedLog='SpeedLogRow'}
+    for id,y in pairs({Traffic=74,Lookup=215,WiFi=328,SpeedLog=463,Actions=519}) do
         local section,rule=meter(prefix..id..'Section'),meter(prefix..id..'Rule')
         assert(section:GetOption('FontColor')==SKIN:GetVariable('AccentColor'),id..' section must use Accent 1')
         assert(math.abs(option(section,'FontSize')-variable('HeaderFontSize')*scale)<0.001,
@@ -171,7 +172,7 @@ local function layout()
     end
     local rows={'AdapterRow','UnitsRow','WidthRow','HeightRow','LookupSection','LookupsRow','PingRow',
         'LookupHint','WiFiSection','WiFiEnabledRow','WiFiIndexRow','LevelIconRow',
-        'WiFiHint','ActionsSection','OpenNetwork','OpenFile','Status','Independence'}
+        'WiFiHint','SpeedLogSection','SpeedLogRow','ActionsSection','OpenNetwork','OpenFile','Status','Independence'}
     if SELF:GetNumberOption('DefaultsFixture')==1 then
         assert(meter(prefix..'LookupsValue'):GetOption('Text')=='Off' and meter(prefix..'PingValue'):GetOption('Text')=='30'
             and meter(prefix..'LevelIconValue'):GetOption('Text')=='On', 'A file without the newer keys must show their defaults')
@@ -180,7 +181,7 @@ local function layout()
         local a,b=meter(prefix..rows[index]),meter(prefix..rows[index+1])
         assert(a:GetY(false)+a:GetH()<=b:GetY(false),rows[index]..' overlaps '..rows[index+1])
     end
-    for _,pair in ipairs({{'OpenFile','ApplyFile'}}) do
+    for _,pair in ipairs({{'OpenNetwork','SpeedLogOpen'},{'OpenFile','ApplyFile'}}) do
         local a,b=meter(prefix..pair[1]),meter(prefix..pair[2])
         assert(a:GetX(false)+a:GetW()<=b:GetX(false),pair[1]..' overlaps '..pair[2])
         assert(a:GetY(false)==b:GetY(false) and a:GetH()==b:GetH(),'Action row baseline differs')
@@ -199,7 +200,7 @@ local function actions()
     assert(os.remove(path), 'Cannot consume private QA command')
     local targets={units='UnitsIncrease',unitsBack='UnitsDecrease',wifi='WiFiEnabledValue',source='WiFiIndexIncrease',
         widthUp='WidthIncrease',widthDown='WidthDecrease',heightUp='HeightIncrease',heightDown='HeightDecrease',
-        lookups='LookupsValue',icon='LevelIconValue',pingUp='PingIncrease',pingDown='PingDecrease',sourceDown='WiFiIndexDecrease',
+        lookups='LookupsValue',icon='LevelIconValue',speedLog='SpeedLogValue',pingUp='PingIncrease',pingDown='PingDecrease',sourceDown='WiFiIndexDecrease',
         inputWidth='WidthValue',inputHeight='HeightValue',inputPing='PingFrame',inputSource='WiFiIndexLabel',
         global='MeterUtilitySettingsGlobalLink',network='OpenNetwork',apply='ApplyFile',close='Close'}
     local action

@@ -1,8 +1,17 @@
 -- Native Rainmeter owns telemetry. This script formats values and bounded history.
--- No subprocesses, remote requests, or runtime state files. The one outward
--- action is SpeedClick, which hands a fixed address to the default browser.
+-- No polling processes or remote requests. The only file written is the opt-in
+-- speed test history. The one outward
+-- action is SpeedClick: it runs Ookla's Speedtest CLI once, hidden, when one is on
+-- PATH, and otherwise hands a fixed address to the default browser.
 local Core, model, options, speed
 local SPEED_SITE = 'https://www.speedtest.net/'
+local SPEED_RUN = 'MeasureNetworkSpeedRun'
+-- No --accept-license or --accept-gdpr: accepting Ookla's terms is the user's act.
+-- Started directly, never through cmd.exe: RunCommand's Kill and Timeout end
+-- only the process it launched.
+local SPEED_PROGRAM = 'speedtest.exe'
+local SPEED_ARGUMENTS = '--format=json --progress=no'
+local NOT_LAUNCHED = 103   -- RunCommand's value when Windows cannot start it
 local function setting(key, default)
     return SKIN:GetVariable(key, default)
 end
@@ -69,17 +78,77 @@ function Update()
 end
 
 
+-- Draws the row at once instead of waiting for the next tick.
+local function showSpeed()
+    renderSpeed()
+    for _, name in ipairs({'SpeedLabel', 'SpeedValue'}) do SKIN:Bang('!UpdateMeter', 'MeterNetwork' .. name) end
+    SKIN:Bang('!Redraw')
+end
+
 -- Starts or stops the recording window without opening anything; true when one
 -- started. Tests and QA call this.
 function SpeedRecord()
     local started = Core.speedToggle(speed, model.identity, os.time())
-    renderSpeed()
-    for _, name in ipairs({'SpeedLabel', 'SpeedValue'}) do SKIN:Bang('!UpdateMeter', 'MeterNetwork' .. name) end
-    SKIN:Bang('!Redraw')
+    showSpeed()
     return started
 end
 
--- The row's click: open the site once per test, never while one is recording.
-function SpeedClick()
+-- Open the site once per test, never while one is recording.
+local function browse()
     if SpeedRecord() then SKIN:Bang('["' .. SPEED_SITE .. '"]') end
+end
+
+-- The row's click.
+function SpeedClick()
+    if speed.state == 'testing' or speed.state == 'failed' then return browse() end
+    if speed.state == 'running' then
+        speed = Core.newSpeed()
+        SKIN:Bang('!CommandMeasure', SPEED_RUN, 'Kill')
+    elseif speed.state == 'terms' then
+        -- A visible console, so the user reads the terms and answers them.
+        speed = Core.newSpeed()
+        SKIN:Bang('["cmd.exe" "/k" "speedtest"]')
+    else
+        speed = { state = 'running' }
+        SKIN:Bang('!SetOption', SPEED_RUN, 'Program', SPEED_PROGRAM)
+        SKIN:Bang('!SetOption', SPEED_RUN, 'Parameter', SPEED_ARGUMENTS)
+        SKIN:Bang('!UpdateMeasure', SPEED_RUN)
+        SKIN:Bang('!CommandMeasure', SPEED_RUN, 'Run')
+    end
+    showSpeed()
+end
+
+-- Only when Network settings has the log On. A failed write leaves the row alone.
+local function record(result)
+    if setting('NetworkSpeedLog', '0') ~= '1' then return end
+    local path = Core.historyPath(setting('SETTINGSPATH', ''))
+    local file = path and io.open(path, 'ab')
+    if not file then
+        SKIN:Bang('!Log', 'Parallax Network: the speed test history could not be written. Close it if another program has it open.', 'Warning')
+        return
+    end
+    if file:seek('end') == 0 then file:write(Core.HISTORY_HEADER) end
+    file:write(Core.historyLine(result, os.date('%Y-%m-%d %H:%M:%S')))
+    file:close()
+end
+
+-- RunCommand's finish (also on its timeout): read what the CLI printed.
+function SpeedFinished()
+    if speed.state ~= 'running' then return end
+    local run = SKIN:GetMeasure(SPEED_RUN)
+    local output = run:GetStringValue()
+    local result = Core.parseSpeed(output)
+    if result then
+        speed = { state = 'result', identity = model.identity, ping = result.ping,
+            peakIn = result.inbound, peakOut = result.outbound }
+        record(result)
+    elseif run:GetValue() == NOT_LAUNCHED then
+        speed = Core.newSpeed()
+        return browse()
+    elseif Core.needsTerms(output) then
+        speed = { state = 'terms' }
+    else
+        speed = { state = 'failed' }
+    end
+    showSpeed()
 end

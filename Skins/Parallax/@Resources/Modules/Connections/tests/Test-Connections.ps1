@@ -64,7 +64,7 @@ local slots = {
     { 'MeterSourceName', { 'Spotify detection', 'WebNowPlaying', 'HWiNFO', 'Update check', 'Outside lookups', 'Speed test' } },
     { 'MeterLookupsState', { 'On', 'Off', 'Custom' } },
     { 'MeterSpeedTestState', { 'On click' } },
-    { 'MeterSitesDetail', { 'Lookups: ipwho.is and 1.1.1.1. Test: speedtest.net.' } },
+    { 'MeterSitesDetail', { 'Lookups: ipwho.is, 1.1.1.1. Test: Ookla CLI or web.' } },
     { 'MeterSourceLink', { 'Media settings', 'Setup guide', 'CPU settings', 'Global Settings', 'Network settings' }, true },
     { 'MeterSignIn', { 'Sign in', 'Sign in again' }, true },
     { 'MeterDisconnect', { 'Disconnect', 'Disconnect?' }, true },

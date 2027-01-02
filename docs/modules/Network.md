@@ -30,20 +30,30 @@ The level icon has four steps (0-25, 26-50, 51-75, 76-100 %); `NetworkWiFiLevelI
 
 ### Speed test row
 
-One 18 px row directly under the live rates, at one and two columns, always present. A click opens `https://www.speedtest.net/` in the default browser and records, for 90 seconds, the largest one-second inbound and outbound rates this meter itself sees. The meter contacts nothing: the browser does, after the click. It works with outside lookups Off.
+One 18 px row directly under the live rates, at one and two columns, always present. Nothing runs until a click. It works with outside lookups Off.
+
+A click runs Ookla's Speedtest CLI (`speedtest`, found on PATH) once, hidden and started directly, with `--format=json`, and shows its download, upload and ping. The server, addresses and provider in the CLI's answer are not shown or kept. Parallax never passes `--accept-license` or `--accept-gdpr`.
+
+Without a CLI on PATH, the same click opens `https://www.speedtest.net/` in the default browser and records, for 90 seconds, the largest one-second inbound and outbound rates this meter itself sees.
 
 | State | Label | Value |
 | --- | --- | --- |
-| Before any test | Speed test | Run in browser |
-| Recording | Testing | The peaks so far, or `--` before the first valid sample |
-| After | Peak seen | The peaks, or `--` if the whole window had no valid sample |
+| Before any test | Speed test | Click to run |
+| CLI running | Testing | Ookla CLI |
+| CLI result | *n* ms (the ping) | Download / upload, as below |
+| CLI run failed or timed out (120 s) | Test failed | Click for web |
+| CLI terms not yet accepted | Speed test | Accept terms |
+| Browser test, recording | Testing | The peaks so far, or `--` before the first valid sample |
+| Browser test, after | Peak seen | The peaks, or `--` if the whole window had no valid sample |
 
 The value reads in / out in one shared unit, chosen from the larger of the two, in bits or bytes as `NetworkUnits` says: two decimals under 10, one under 100, none from 100, rounded half up (`312 / 41.2 Mbit/s`, `1.20 / 0.95 Gbit/s`). The numbers take `NetworkInColor` and `NetworkOutColor`.
 
-- A click while Testing stops early, keeps the peaks and opens nothing. A click after a result opens the site again and starts from nothing.
+- A click while the CLI runs stops it. A click while a browser test records stops early, keeps the peaks and opens nothing. A click after a result starts again from nothing.
+- After **Test failed**, the next click opens the browser. After **Accept terms**, the next click opens `speedtest` in a visible console so you can read and answer them yourself.
 - Warm-up samples, a dropped link, a time gap and any sample more than 1 s after the last are skipped, so a late tick cannot inflate a peak. On a heavily loaded PC where every tick is late, the result can read `--`.
-- When the adapter becomes a different one, during or after a test, the row returns to **Run in browser**. A short drop of the same adapter keeps the result.
-- The result is held in memory only: a refresh or a saved setting clears it, like the graph.
+- When the adapter becomes a different one, during or after a test, the row returns to **Click to run**. A short drop of the same adapter keeps the result.
+- The result in the row is held in memory only: a refresh or a saved setting clears it, like the graph.
+- **History (opt-in).** With `NetworkSpeedLog=1`, each CLI result appends one line to `Parallax-speedtests.csv` in Rainmeter's settings folder (`#SETTINGSPATH#`), so replacing the skin keeps it. Columns: local date and time, download and upload in Mbit/s (whatever `NetworkUnits` says), ping in ms, server name, server place, result link. Addresses and provider are never written. Browser tests and failed or stopped runs are not logged. If the file cannot be opened (for example, open in Excel), the row still shows the result, that line is lost and Rainmeter's log gets a warning. A Rainmeter settings folder with characters outside the system code page is untested. **Open speed log** in Network Settings opens the file in Notepad.
 - **Peak seen is not the site's result.** It counts all traffic on the selected adapter, including other programs, and includes protocol overhead. A meter pinned to an adapter the browser does not use will not see the test.
 - At the largest text size in the narrowest column (180), a long pair of peaks can be clipped.
 
@@ -106,9 +116,9 @@ Native WLAN RX/TX link rates are not displayed; a positive rate only helps confi
 
 ## Settings
 
-Open `Parallax\Network\Settings`, `Settings.ini` from the adapter click/context action or independently. It follows the [Global Settings structure](../UTILITY-SETTINGS.md): title/close and shared context/global link, aligned labels and compact shaded fields on a 28 px pitch. Its groups are Traffic display, Outside lookups (**Public IP, provider, ping** Off or On, and **Ping every (s)**, whose arrows step 1, 10, 30, 60 and whose center takes a custom whole number), Wi-Fi source (with **Changing Wi-Fi icon** On or Off) and Open and apply.
+Open `Parallax\Network\Settings`, `Settings.ini` from the adapter click/context action or independently. It follows the [Global Settings structure](../UTILITY-SETTINGS.md): title/close and shared context/global link, aligned labels and compact shaded fields on a 28 px pitch. Its groups are Traffic display, Outside lookups (**Public IP, provider, ping** Off or On, and **Ping every (s)**, whose arrows step 1, 10, 30, 60 and whose center takes a custom whole number), Wi-Fi source (with **Changing Wi-Fi icon** On or Off), Speed test (**Log CLI results (CSV)** Off or On) and Open and apply (with **Open speed log**).
 
-Settings has its own two-column, 598-logical-pixel layout. It reads the module user include as literal data so its own width/height cannot mask saved monitor values. Existing custom and unknown keys are preserved. Missing/invalid choices do not cause writes on load; a nonnumeric height shows `Custom`, and its unevaluated literal remains visible only in the settings file.
+Settings has its own two-column, 654-logical-pixel layout. It reads the module user include as literal data so its own width/height cannot mask saved monitor values. Existing custom and unknown keys are preserved. Missing/invalid choices do not cause writes on load; a nonnumeric height shows `Custom`, and its unevaluated literal remains visible only in the settings file.
 
 | Key | Shipped default | Current meaning |
 | --- | --- | --- |
@@ -116,6 +126,7 @@ Settings has its own two-column, 598-logical-pixel layout. It reads the module u
 | `NetworkOutsideLookups` | `0` | `1` turns on [outside lookups](#outside-lookups). |
 | `NetworkPingSeconds` | `30` | Ping interval, a whole number from 1 to 3600. |
 | `NetworkWiFiLevelIcon` | `1` | `0` keeps the full Wi-Fi icon whatever the signal. |
+| `NetworkSpeedLog` | `0` | `1` appends each Speedtest CLI result to `Parallax-speedtests.csv`. |
 | `PanelHeight` | `236` | Saved minimum; derived content geometry increases the actual height as above. |
 | `NetworkInterface` | `Best` | Best, exact adapter alias/description, or positive decimal interface index. |
 | `NetworkUnits` | `bits` | Decimal bits/s or decimal bytes/s. Set in the Network settings window or this file; the header no longer toggles it. |
@@ -126,7 +137,7 @@ Settings has its own two-column, 598-logical-pixel layout. It reads the module u
 | `NetworkConnectionColumns` | `1` | Deprecated, preserved and ignored. |
 | `NetworkConnectionHeight` | `236` | Deprecated, preserved and ignored. |
 
-Numeric and cyclable fields follow the [shared stepper contract](../UTILITY-SETTINGS.md#numeric-and-cycling-controls): Accent 1 previous/next arrows surround a centered body-colored value. The numeric centers open validated entry. Bits/bytes arrows wrap and its center switches the choice. Wi-Fi querying remains an On/Off toggle, and the adapter selector retains its existing file-editor action; settings does not discover adapters. Passive field backing has no click action. The existing 28 px row pitch, sections and independent 598 px geometry remain unchanged.
+Numeric and cyclable fields follow the [shared stepper contract](../UTILITY-SETTINGS.md#numeric-and-cycling-controls): Accent 1 previous/next arrows surround a centered body-colored value. The numeric centers open validated entry. Bits/bytes arrows wrap and its center switches the choice. Wi-Fi querying remains an On/Off toggle, and the adapter selector retains its existing file-editor action; settings does not discover adapters. Passive field backing has no click action. The existing 28 px row pitch, sections and independent geometry remain as described above.
 
 | Numeric field | Arrow behavior | Center input |
 | --- | --- | --- |
@@ -162,7 +173,7 @@ Maintain this list whenever implemented runtimes, providers, helpers or assets c
 | Windows and existing Rainmeter | Required, separately installed. Windows 10/11 is the suite target; tested runtime is 4.5.26.3894. | Hosts the skin, native meters and Lua. No installer or standalone executable is bundled; tests do not establish every OS/version combination. |
 | Native NetIn/NetOut and SysInfo | Supplied by Rainmeter. Traffic bank at 1 s (its five identity measures also serve the connection rows), connection bank at 2 s as detailed above. | Traffic, identity/state, addressing and link rates. Invalid identity suppresses selected-adapter values; missing values remain unavailable, with native freshness limitations. |
 | Native WiFiStatus and Windows WLAN capabilities/access | Supplied by Rainmeter; five validated, enabled queries every 5 s. Wi-Fi hardware/service/access are conditional. | SSID, signal, level icon and protocol; link rates only help confirm a connection. Missing/off/disconnected/denied states stay explicit. No additional plugin. |
-| Core.lua, Network.lua, ConnectionCore.lua, Connection.lua, and Outside.lua with outside lookups on | Bundled original Lua, inside Rainmeter; presentation controllers every 1 s. | Identity, formatting, memory-only history and display. Required files. No external polling helper. |
+| Core.lua, Network.lua, ConnectionCore.lua, Connection.lua, and Outside.lua with outside lookups on | Bundled original Lua, inside Rainmeter; presentation controllers every 1 s. | Identity, formatting, memory-only graph history, the opt-in speed test CSV and display. Required files. No external polling helper. |
 | Settings.lua, SettingsMeters.inc and shared utility styles/note | Bundled original source; load/user actions only, Update=-1. | Literal saved choices, allowlisted verified writes and scoped navigation. Legacy redirect adds no measures/provider. |
 | Native RunCommand and Windows `netsh.exe` | Rainmeter-supplied plugin and an inbox Windows tool. One hidden launch per Wi-Fi connection (SSID or protocol change) and one per loss of Wi-Fi; none on a wired-only link, no timer. | Band and channel, and a radio that is off. Without it the line reads `Band unavailable` and the radio reads `Not connected`. |
 | Rainmeter's built-in WebParser and `ipwho.is` | Optional, only with outside lookups On (default Off). A third-party web service, no account or key; it sees the public IP address. Its terms and rate limits have not been reviewed. | Public IP and Provider. Offline, refused or unreadable answers read `--`. |
@@ -172,7 +183,8 @@ Maintain this list whenever implemented runtimes, providers, helpers or assets c
 | Notepad and Windows ms-settings:network-wifi handler | On-demand Windows UI actions only. | File editing and Windows Wi-Fi settings. Missing handlers affect shortcuts, not telemetry. |
 | `Parallax\Idle` input-idle coordinator (built-in SysInfo `IDLE_TIME`), through `@Resources/Idle/Hook.inc` and `StandDown.lua` | Optional bundled suite component, only while Global Settings **Idle pause** is 5, 10 or 30 minutes (default Off). | After that long without keyboard or mouse input Network freezes (see [Idle pause](#idle-pause)). Off loads a comment-only include. A missing coordinator, or one silent for 3 minutes, leaves or returns the skin live. |
 | Automatic update check: Rainmeter's built-in WebParser and the bundled `@Resources/Update/Hook1.inc` (`Update.lua`, `Feed.inc`, `State.inc`, `Version.inc`) | Optional bundled suite component, on by default: Global Settings **Updates** > **Auto check** Daily (`UpdateCheck=1`). Off loads the comment-only `Hook0.inc`. | About once a day, one request for the release feed on github.com, made by whichever loaded utility finds the check due (60 s after a load, then an hourly `[!Delay]` look); a newer release opens the `Parallax\Update` prompt. No meter, process or plugin; offline and failed checks are recorded quietly and retried after an hour. See [Updates](../UPDATES.md). |
-| `www.speedtest.net` and the default web browser | Optional, only on a click of the speed test row. A third-party web site with its own terms and privacy rules (not reviewed); no account or key. | The test itself runs in the browser. Without a browser or internet the meter still records whatever the adapter carries for 90 s. |
+| Ookla Speedtest CLI (`speedtest` on PATH) and the bundled RunCommand plugin | Optional, not bundled; the user installs it and accepts Ookla's license. One hidden run per click, none on a timer. Its license limits use (personal, non-commercial; not reviewed here). | The row falls back to the browser. |
+| `www.speedtest.net` and the default web browser | Optional, only on a click of the speed test row without the CLI, or after a failed run. A third-party web site with its own terms and privacy rules (not reviewed); no account or key. | The test itself runs in the browser. Without a browser or internet the meter still records whatever the adapter carries for 90 s. |
 | Accounts or installs | None. | No credentials are needed. |
 
 Economy mode preserves the native/controller intervals. On-demand developer tests/QA also use PowerShell 5.1 and an existing Rainmeter installation; their generated artifacts are not distributed. The numeric editor's separate on-click runtime use is listed above.
@@ -190,6 +202,8 @@ Checks: `Tests/Suite.lua` 30 passed offline (new: a 4, 300 or 1800 s pause shows
 ## Validation
 
 **Speed test row, Rainmeter 4.5.28.3936, isolated instances only.** `Tests/Run-Tests.ps1` 42/42: the three row states, peaks, skipped samples, adapter change, one open per test with a mocked `SKIN:Bang`, and identical live rates, 60-sample history and graph with and without a recording. `QA/Run-UnifiedSmoke.ps1` includes simulated testing and finished states that check the row text and an unchanged window height; default typography passes 69 cases at each column width (`-ColumnWidths 180`, then `220`). Both widths in one default-typography run, and on this PC sometimes one width, can end short of reports inside the runner's 60 s limit. No browser was opened and no real speed test was run; the click on the row has not been tried with a real pointer.
+
+**CLI test, Rainmeter 4.5.28.3936, isolated instances only.** `Tests/Run-Tests.ps1` 52/52 with a mocked process, `Run-SettingsTests.ps1` 52/52, and `QA/Run-SettingsSmoke.ps1` (3 layouts, including the log switch). One real logged run wrote the header and one line. **Open speed log** has not been clicked natively. With CLI terms already accepted, real runs through RunCommand went from `Testing` to a result; a second click ended `speedtest.exe`, and three quick clicks still finished with a result. `QA/Run-UnifiedSmoke.ps1` passes 69 cases at each column width (180 and 220, default typography). Not checked: real unaccepted-terms output (the row matches `license` or `gdpr`), the 120 s timeout, a console flash and a physical click.
 
 **Steady panel (twelve rows, two columns, outside lookups), Rainmeter 4.5.28.3936, isolated instances only.** `Tests/Run-ConnectionTests.ps1` 68/68 and `Tests/Run-Tests.ps1` 32/32. `QA/Run-UnifiedSmoke.ps1 -Capture` passes 71 cases with 91 glyph probes each: one and two columns at widths 180/220 and all five scales, and simulated states (Wi-Fi strong and weak, joining, not connected, radio off, queries off, Ethernet, other adapter, disconnected, lookups on), with no Rainmeter errors. The simulated states replace native measures in a staged copy; lookups use a local answer file and a ping to this PC, and the radio state a text file in place of `netsh`. Not verified: real Wi-Fi, a real radio switched off, a real request to `ipwho.is` or ping to `1.1.1.1`, what Windows' internet cache holds after a real request, the hover on a long IPv6 address with a real pointer, and CPU cost. The two-section split reran the unified smoke (71 cases) and the suites above. Entries below are earlier and describe earlier layouts.
 

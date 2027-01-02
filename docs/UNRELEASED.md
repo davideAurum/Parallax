@@ -2,6 +2,10 @@
 
 Where things stand between releases: what is on `main` but not yet in a published package, and what is still open. Update this file when work lands. When a release ships, move its "On main" entries into that release's notes and clear them here. Stage goals live in [ROADMAP.md](ROADMAP.md); this file is the short list.
 
+**On `main`:**
+
+- **Network Meter speed test:** runs Ookla's Speedtest CLI, if installed, and shows download, upload and ping; otherwise opens the browser as before. Network Settings has an Off-by-default CSV log of CLI results and a button that opens it. Open: the unaccepted-terms case, the 120 s timeout, a console flash and a physical click.
+
 **Latest release:** [0.1.0-alpha.21](https://github.com/davideAurum/Parallax/releases/tag/v0.1.0-alpha.21) (2026-12-26): Cast device authentication for casts followed on the TV. Tagged at `e7c8a9f`. Package SHA-256 `f54f1b60e0cf1bdddfa669de93843ed12beb6eb7e97926ac8dd821f85490e30a`, 1,524,258 bytes (314 entries).
 
 - **Checked:** on the tagged files, static validation; on the files one documentation-only commit earlier, the nine TV queue and cast suites and the packaging and repaint-rule tests; against alpha.20 the only content differences are the four TV queue files, the version and the install header; the published feed and asset hashes match.

@@ -19,14 +19,14 @@ Rainmeter is not DPI aware, so Windows scaling divides the screen first: a 1920 
 | Media settings | 850 | 934, queue expanded | **Not fixed.** 34 px over as shipped since the Spectrum position row added 28 (heights computed; lost rows not re-measured since). Before it, with the queue expanded, Open queue, Player setup and Help | **Not fixed.** The queue's Start, Stop and Restart, the Connections link, Open queue, Player setup and Help; with the queue expanded, Source detection's Start and Stop too |
 | Chronometer settings | 544 | 760, timers shown | Fits | Fits as shipped; scrolls with the timers |
 | GPU settings | 712 | 712 | Fits | Scrolls |
-| Network settings | 606 | 606 | Fits | Fits |
+| Network settings | 662 | 662 | Fits | Fits |
 | Disk settings | 502 with one drive row, 558 on this laptop | 28 more for each row | Fits to 12 rows | Fits to 7 rows |
 | Audio settings | 408 | 408 | Fits | Fits |
 | Memory settings | 404 | 404 | Fits | Fits |
 | Welcome | 408 | 408 | Fits | Fits |
 | Connections | 584 | 584 | Fits | Fits |
 
-Thread colors grows with the processor: 224 px at 8 threads; it passes 672 px above 40 threads and 816 px above 50. A larger suite scale multiplies all of these, and the panels without a scroll are then too tall sooner: Network settings is 909 px at 150%.
+Thread colors grows with the processor: 224 px at 8 threads; it passes 672 px above 40 threads and 816 px above 50. A larger suite scale multiplies all of these, and the panels without a scroll are then too tall sooner: Network settings is 993 px at 150%.
 
 `@Resources/PanelScroll.inc` and `Scripts/PanelScroll.lua` (2026-11-25) fit a panel to the screen it is on. Global Settings and the CPU, Chronometer and GPU settings use them.
 

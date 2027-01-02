@@ -18,7 +18,8 @@ function Suite.run(Core, fixtures)
     for name in ('\n' .. meterSource):gmatch('\n%s*%[([^%]\r\n]+)%]') do meterNames[name] = true end
     local initial = '; synthetic fixture only\r\n[Variables]\r\nNetworkInterface=Custom adapter\r\nNetworkUnits=bits\r\nColumns=1\r\nPanelHeight=275.50\r\nNetworkInCeilingMbps=37.50\r\nNetworkOutCeilingMbps=1250.25\r\nNetworkConnectionColumns=1\r\nNetworkConnectionHeight=289.75\r\nNetworkWiFiEnabled=1\r\nNetworkWiFiInterface=0\r\nDataBarThickness=11.25\r\nUnrelatedKey=retain #literal# [data]\r\n[Other]\r\nColumns=77\r\nKeep=unchanged\r\n'
     local writeKeys = {NetworkUnits=true, Columns=true, PanelHeight=true, NetworkOutsideLookups=true, NetworkPingSeconds=true,
-        NetworkWiFiEnabled=true, NetworkWiFiInterface=true, NetworkWiFiLevelIcon=true}
+        NetworkWiFiEnabled=true, NetworkWiFiInterface=true, NetworkWiFiLevelIcon=true,
+        NetworkSpeedLog=true}
     local function replace(data, key, value)
         local inVariables, changed = false, false
         local nextData = data:gsub('([^\r\n]*)(\r?\n)', function(line, ending)
@@ -35,7 +36,7 @@ function Suite.run(Core, fixtures)
     end
     local function controller(data, variables)
         local mock = {data=data or initial, calls={}, latest={}, reads=0, missing=false, failWrite=false, output='',
-            variables={['@']=root, Columns='2', PanelHeight='598', NetworkUnits='wrong-local-value',
+            variables={['@']=root, Columns='2', PanelHeight='654', NetworkUnits='wrong-local-value',
                 TextColor='123,124,125', WarningColor='200,180,20'}}
         for key, value in pairs(variables or {}) do mock.variables[key] = value end
         local skin = {}
@@ -77,11 +78,18 @@ function Suite.run(Core, fixtures)
             elseif bang == '!UpdateMeter' then equal(#args, 1); equal(args[1], '*')
             elseif bang == '!Redraw' or bang == '!DeactivateConfig' then equal(#args, 0)
             elseif bang:sub(1, 13) == '"notepad.exe"' then
-                equal(#args, 0); equal(bang, '"notepad.exe" "' .. filePath .. '"')
+                equal(#args, 0)
+                if bang:find('speedtests', 1, true) then mock.launched = bang
+                else equal(bang, '"notepad.exe" "' .. filePath .. '"') end
             else error('unexpected side effect: ' .. tostring(bang)) end
         end
         local mockIO = {}
         function mockIO.open(path, mode)
+            if path:find('speedtests', 1, true) then
+                equal(mode, 'rb')
+                if mock.history then return {close=function() return true end} end
+                return nil
+            end
             equal(path, filePath); equal(mode, 'rb', 'settings reader must never write files directly')
             mock.reads = mock.reads + 1
             if mock.missing then return nil, 'synthetic access failure' end
@@ -112,7 +120,7 @@ function Suite.run(Core, fixtures)
     test('initial render reads saved monitor values instead of settings geometry', function()
         local mock = controller(); equal(mock.reads, 0); mock.env.Update()
         equal(mock:text('Width'), '1'); equal(mock:text('Height'), '275.50'); equal(mock:text('Units'), 'bits')
-        equal(mock.variables.Columns, '2'); equal(mock.variables.PanelHeight, '598')
+        equal(mock.variables.Columns, '2'); equal(mock.variables.PanelHeight, '654')
         equal(mock:count('!WriteKeyValue'), 0); equal(mock:count('!Refresh'), 0); equal(mock:count('!ActivateConfig'), 0)
     end)
     test('custom selector and heights remain exact and unchanged on render', function()
@@ -151,10 +159,11 @@ function Suite.run(Core, fixtures)
     end)
     test('invalid saved choices are visible and never repaired on load', function()
         local replacements = {NetworkInterface='0',NetworkUnits='octets',Columns='3',PanelHeight='0',NetworkOutsideLookups='yes',
-            NetworkPingSeconds='3601',NetworkWiFiEnabled='yes',NetworkWiFiInterface='-1',NetworkWiFiLevelIcon='2'}
+            NetworkPingSeconds='3601',NetworkWiFiEnabled='yes',NetworkWiFiInterface='-1',NetworkWiFiLevelIcon='2',
+            NetworkSpeedLog='yes'}
         local data=initial; for key, value in pairs(replacements) do data=replace(data,key,value) end
         local mock=controller(data); mock.env.Update()
-        for _, suffix in ipairs({'Adapter','Units','Width','Height','Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon'}) do equal(mock:text(suffix),'Invalid') end
+        for _, suffix in ipairs({'Adapter','Units','Width','Height','Lookups','Ping','WiFiEnabled','WiFiIndex','LevelIcon','SpeedLog'}) do equal(mock:text(suffix),'Invalid') end
         equal(mock.data,data); equal(mock:count('!WriteKeyValue'),0); contains(mock.latest['MeterNetworkSettingsStatus:Text'],'invalid')
     end)
     test('custom height formulas stay literal and unused ceiling values are never judged', function()
@@ -168,6 +177,7 @@ function Suite.run(Core, fixtures)
     test('a file without the lookup keys shows their defaults without writing them', function()
         local mock=controller(); mock.env.Update()
         equal(mock:text('Lookups'),'Off'); equal(mock:text('Ping'),'30'); equal(mock:text('LevelIcon'),'On'); equal(mock.data,initial)
+        equal(mock:text('SpeedLog'),'Off')
         truth(not mock.latest['MeterNetworkSettingsStatus:Text']:find('invalid',1,true))
         equal(mock:count('!WriteKeyValue'),0)
     end)
@@ -196,6 +206,21 @@ function Suite.run(Core, fixtures)
         mock:cleanCalls(); truth(mock.env.ToggleWiFiLevelIcon())
         equal(mock:text('LevelIcon'),'On'); equal(mock.data,replace(initial,'NetworkWiFiLevelIcon','1'))
     end)
+    test('speed test log switch saves only its own key, shows it back and refreshes Network', function()
+        local mock=controller(); truth(mock.env.ToggleSpeedLog())
+        equal(mock:writtenKey(),'NetworkSpeedLog'); equal(mock.data,replace(initial,'NetworkSpeedLog','1'))
+        equal(mock:text('SpeedLog'),'On'); equal(mock:refreshTargets(),'Parallax\\Network')
+        mock:cleanCalls(); truth(mock.env.ToggleSpeedLog())
+        equal(mock:text('SpeedLog'),'Off'); equal(mock.data,replace(initial,'NetworkSpeedLog','0'))
+    end)
+    test('Open log opens only the history file, and says so when there is none', function()
+        local mock=controller(nil,{SETTINGSPATH='C:\\Settings\\'}); mock.history=false; mock.env.OpenLog()
+        contains(mock.latest['MeterNetworkSettingsStatus:Text'],'No speed test logged yet')
+        equal(mock.launched,nil)
+        mock.history=true; mock.env.OpenLog()
+        equal(mock.launched,'"notepad.exe" "C:\\Settings\\Parallax-speedtests.csv"')
+        equal(mock:count('!WriteKeyValue'),0)
+    end)
     test('every part of the new controls calls its own controller function', function()
         local function actionOf(name)
             local section = assert(('\n' .. meterSource:gsub('\r', '') .. '\n['):match('\n%[MeterNetworkSettings' .. name .. '%]\n(.-)\n%['), name)
@@ -206,7 +231,9 @@ function Suite.run(Core, fixtures)
         end
         for _, part in ipairs({'Row','Label','Value'}) do
             calls('Lookups' .. part, 'ToggleOutsideLookups()'); calls('LevelIcon' .. part, 'ToggleWiFiLevelIcon()')
+            calls('SpeedLog' .. part, 'ToggleSpeedLog()')
         end
+        calls('SpeedLogOpen', 'OpenLog()')
         for _, part in ipairs({'Label','Frame','Value'}) do calls('Ping' .. part, "BeginNumberInput('NetworkPingSeconds')") end
         calls('PingDecrease', "AdjustNumber('NetworkPingSeconds',-1)")
         calls('PingIncrease', "AdjustNumber('NetworkPingSeconds',1)")
@@ -226,7 +253,7 @@ function Suite.run(Core, fixtures)
     test('the shipped settings file declares the newer keys with their defaults', function()
         local shipped = assert(io.open(fixtures.moduleRoot .. '\\..\\..\\User\\Network.inc', 'rb'))
         local text = '\n' .. shipped:read('*a'):gsub('\r', '') .. '\n'; shipped:close()
-        for _, line in ipairs({'NetworkOutsideLookups=0', 'NetworkPingSeconds=30', 'NetworkWiFiLevelIcon=1'}) do
+        for _, line in ipairs({'NetworkOutsideLookups=0', 'NetworkPingSeconds=30', 'NetworkWiFiLevelIcon=1', 'NetworkSpeedLog=0'}) do
             contains(text, '\n' .. line .. '\n')
         end
     end)

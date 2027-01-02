@@ -72,12 +72,12 @@ try {
     if ($sourceRedirect -notmatch '(?m)^Update=-1\r?$' -or $sourceRedirect -match '(?m)^Measure=') { throw 'Legacy redirect must not collect telemetry or poll.' }
     $nativeDefinitions=(Get-Content -LiteralPath (Join-Path $moduleRoot 'Measures.inc') -Raw)+"`n"+(Get-Content -LiteralPath (Join-Path $moduleRoot 'ConnectionMeasures.inc') -Raw)
     # 14 SysInfo: Network's 5 identity measures (shared with the connection rows) plus 9 connection-only fields.
-    # 24 measures in all: those, 2 Net, 5 WiFiStatus, 2 Script and the one RunCommand band query.
+    # 25 measures in all: those, 2 Net, 5 WiFiStatus, 2 Script and two RunCommand: the band query and the speed test.
     if ([regex]::Matches($nativeDefinitions,'(?m)^Measure=SysInfo\r?$').Count -ne 14 -or
         [regex]::Matches($nativeDefinitions,'(?m)^Measure=Net(In|Out)\r?$').Count -ne 2 -or
         [regex]::Matches($nativeDefinitions,'(?m)^Measure=WiFiStatus\r?$').Count -ne 5 -or
         [regex]::Matches($nativeDefinitions,'(?m)^Measure=Script\r?$').Count -ne 2 -or
-        [regex]::Matches($nativeDefinitions,'(?m)^Measure=').Count -ne 24) { throw 'Combined provider banks changed unexpectedly.' }
+        [regex]::Matches($nativeDefinitions,'(?m)^Measure=').Count -ne 25) { throw 'Combined provider banks changed unexpectedly.' }
     $sourceMeters=(Get-Content -LiteralPath (Join-Path $moduleRoot 'Meters.inc') -Raw)+"`n"+(Get-Content -LiteralPath (Join-Path $moduleRoot 'ConnectionMeters.inc') -Raw)
     $meterNames=[Collections.Generic.List[string]]::new();$glyphs=[Collections.Generic.List[object]]::new()
     function Add-Glyph([string]$Target,[string]$Text,[bool]$Width=$true,[bool]$Live=$false) {
@@ -102,8 +102,8 @@ try {
         # Terabit-scale extremes clip (ClipString) rather than widen the half-row readout.
         foreach ($caption in @('280.7 kbit/s','1023.9 Gbit/s','1023.9 GB/s')) { Add-Glyph ('MeterNetwork'+$direction+'Rate') $caption $false }
     }
-    foreach ($caption in @('Speed test','Testing','Peak seen')) { Add-Glyph 'MeterNetworkSpeedLabel' $caption }
-    foreach ($caption in @('Run in browser','--')) { Add-Glyph 'MeterNetworkSpeedValue' $caption }
+    foreach ($caption in @('Speed test','Testing','Peak seen','Test failed','999 ms')) { Add-Glyph 'MeterNetworkSpeedLabel' $caption }
+    foreach ($caption in @('Click to run','Ookla CLI','Click for web','Accept terms','--')) { Add-Glyph 'MeterNetworkSpeedValue' $caption }
     # A pair of peaks may clip (ClipString) at the largest typography in the narrowest column.
     foreach ($caption in @('312 / 41.2 Mbit/s','1.20 / 0.95 Gbit/s')) { Add-Glyph 'MeterNetworkSpeedValue' $caption ($Typography -eq 'default') }
     foreach ($caption in @('100%','0%','--')) { Add-Glyph 'MeterConnectionHeaderSignal' $caption }
